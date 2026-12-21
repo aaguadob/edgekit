@@ -45,3 +45,7 @@ Not verified, needs the Jetson (task file, "Later"):
 - Then run the hardware tests and the container tests once `--target container` exists.
 
 Next: task 02 (likely `env`, which brings `--target container:<image>`).
+
+## Attribution note
+
+Commit `e484e7c` ("doctor: report models and device detection") was written by both Claude Opus 5.5 and Claude Sonnet 5.5, because the session model changed while it was being written, but it carries only the `Co-Authored-By: Claude Sonnet 5.5` trailer. The commit is already published on `main`, so its history was deliberately not rewritten.
