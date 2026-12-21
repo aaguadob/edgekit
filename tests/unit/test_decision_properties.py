@@ -17,6 +17,7 @@ from measure_fixtures import (
     eval_of,
 )
 
+import edgekit.decisions.clean as clean_module
 from edgekit.decisions.clean import (
     CleanRun,
     CleanVerdict,
@@ -25,14 +26,14 @@ from edgekit.decisions.clean import (
     group_key,
 )
 from edgekit.decisions.deploy import decide_deploy
-from edgekit.deploy_config import CleanConfig
+from edgekit.deploy_config import CleanConfig, NoiseConfig
 from edgekit.report import BenchEngine, EvalEngine
 
 EPS = 1e-9  # the oracles write the rules out literally, with an absolute tolerance
 
 
 def oracle_dominates(
-    b_p99: float, b_map: float, a_p99: float, a_map: float, m: CleanConfig
+    b_p99: float, b_map: float, a_p99: float, a_map: float, m: NoiseConfig
 ) -> bool:
     """SPEC: at least as fast and as accurate, and clearly better on one (latency lower
     by more than latency_margin of the slower, or mAP higher by more than acc_margin).
@@ -96,7 +97,7 @@ def clean_records(throttle: float = 0.15) -> st.SearchStrategy[list[EngineRecord
 
 
 MARGINS = st.builds(
-    CleanConfig,
+    NoiseConfig,
     latency_margin=st.sampled_from([0.0, 0.05, 0.2]),
     acc_margin=st.sampled_from([0.0, 0.2, 1.0]),
 )
@@ -105,7 +106,7 @@ MARGINS = st.builds(
 def check_clean(
     records: list[EngineRecord],
     out: list[CleanVerdict],
-    margins: CleanConfig,
+    margins: NoiseConfig,
     clocks: str,
     rule: Callable[..., bool] = oracle_dominates,
 ) -> None:
@@ -147,16 +148,18 @@ def check_clean(
 @settings(max_examples=400)
 @given(clean_records(), MARGINS, CLOCKS)
 def test_clean_never_deletes_chosen_unmeasured_or_unfair_and_names_a_real_dominator(
-    records: list[EngineRecord], margins: CleanConfig, clocks: Any
+    records: list[EngineRecord], margins: NoiseConfig, clocks: Any
 ) -> None:
-    check_clean(records, decide_clean(records, margins, clocks), margins, clocks)
+    check_clean(
+        records, decide_clean(records, CleanConfig(), margins, clocks), margins, clocks
+    )
 
 
 @given(clean_records(throttle=0.7), MARGINS, CLOCKS)
 def test_clean_never_deletes_a_throttled_engine(
-    records: list[EngineRecord], margins: CleanConfig, clocks: Any
+    records: list[EngineRecord], margins: NoiseConfig, clocks: Any
 ) -> None:
-    out = {v.engine: v for v in decide_clean(records, margins, clocks)}
+    out = {v.engine: v for v in decide_clean(records, CleanConfig(), margins, clocks)}
     for r in records:
         run = next((x for x in r.runs if x.clocks == clocks), None)
         if run is not None and run.throttled:
@@ -172,12 +175,12 @@ def test_clean_never_deletes_a_throttled_engine(
 
 @given(clean_records(), MARGINS, CLOCKS, st.randoms(use_true_random=False))
 def test_clean_does_not_depend_on_input_order(
-    records: list[EngineRecord], margins: CleanConfig, clocks: Any, rnd: random.Random
+    records: list[EngineRecord], margins: NoiseConfig, clocks: Any, rnd: random.Random
 ) -> None:
     shuffled = list(records)
     rnd.shuffle(shuffled)
-    assert decide_clean(records, margins, clocks) == decide_clean(
-        shuffled, margins, clocks
+    assert decide_clean(records, CleanConfig(), margins, clocks) == decide_clean(
+        shuffled, CleanConfig(), margins, clocks
     )
 
 
@@ -186,15 +189,18 @@ def test_the_property_checker_catches_a_broken_dominance_rule() -> None:
     check_clean must notice."""
 
     def broken(
-        b_p99: float, b_map: float, a_p99: float, a_map: float, m: CleanConfig
+        b_p99: float, b_map: float, a_p99: float, a_map: float, m: NoiseConfig
     ) -> bool:
         return b_p99 < a_p99
 
     @given(clean_records(), MARGINS, CLOCKS)
     # no shrinking: we only need to see a failure
     @settings(max_examples=300, phases=[Phase.generate])
-    def run(records: list[EngineRecord], margins: CleanConfig, clocks: Any) -> None:
-        out = decide_clean(records, margins, clocks, dominates_fn=broken)
+    def run(records: list[EngineRecord], margins: NoiseConfig, clocks: Any) -> None:
+        # replace the rule inside decide_clean; check_clean keeps its own oracle
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(clean_module, "dominates", broken)
+            out = decide_clean(records, CleanConfig(), margins, clocks)
         check_clean(records, out, margins, clocks)
 
     with pytest.raises(AssertionError):
@@ -210,7 +216,7 @@ def deploy_inputs(draw: st.DrawFn) -> tuple[Any, list[BenchEngine], list[EvalEng
         latency_target_ms=draw(st.sampled_from([8.0, 10.0, 15.0, 25.0])),
         max_acc_drop=draw(st.sampled_from([0.2, 0.5, 1.0, 2.0])),
         production_clocks=draw(CLOCKS),
-        clean=CleanConfig(
+        noise=NoiseConfig(
             latency_margin=draw(st.sampled_from([0.0, 0.05, 0.2])),
             acc_margin=draw(st.sampled_from([0.0, 0.2, 1.0])),
         ),
@@ -246,7 +252,7 @@ def qualifying(
     """Engines that meet both limits, computed straight from the reports:
     drop <= max_acc_drop and production p99 <= target * (1 - latency_margin)."""
     ev = {e.engine: e for e in evals}
-    limit = cfg.latency_target_ms * (1 - cfg.clean.latency_margin)
+    limit = cfg.latency_target_ms * (1 - cfg.noise.latency_margin)
     out = {}
     for b in bench:
         e = ev.get(b.engine)
@@ -276,13 +282,13 @@ def test_no_passing_engine_is_clearly_more_accurate_than_the_chosen_one(
     p99, mp = passing[decision.chosen]
     # property 5: no passing engine has mAP clearly higher, beyond acc_margin
     for path, (_, other_map) in passing.items():
-        assert not other_map > mp + cfg.clean.acc_margin + EPS, (
+        assert not other_map > mp + cfg.noise.acc_margin + EPS, (
             f"{path} is clearly more accurate"
         )
     # and among the equally accurate ones the chosen engine has the lowest p99, then path
     best = max(m for _, m in passing.values())
     for path, (other_p99, other_map) in passing.items():
-        if other_map >= best - cfg.clean.acc_margin - EPS:
+        if other_map >= best - cfg.noise.acc_margin - EPS:
             assert (other_p99, path) >= (p99, decision.chosen)
 
 

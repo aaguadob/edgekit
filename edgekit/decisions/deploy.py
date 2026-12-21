@@ -4,9 +4,9 @@ Pure: it reads a DeployConfig and the bench and eval reports and returns a decis
 Every engine gets a status and every reason it failed, so a refusal can explain itself.
 
 Objective: among engines that meet the limits, the most accurate one; engines within
-`clean.acc_margin` mAP50-95 points of the best count as equally accurate and the lowest
+`noise.acc_margin` mAP50-95 points of the best count as equally accurate and the lowest
 p99 decides among them, then the engine path. The latency limit keeps a safety margin:
-p99 <= latency_target_ms * (1 - clean.latency_margin).
+p99 <= latency_target_ms * (1 - noise.latency_margin).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class DeployDecision:
 
 def latency_limit(config: DeployConfig) -> float:
     """The p99 an engine must not exceed: the target minus its safety margin."""
-    return config.latency_target_ms * (1 - config.clean.latency_margin)
+    return config.latency_target_ms * (1 - config.noise.latency_margin)
 
 
 def _production_run(engine: BenchEngine, clocks: str) -> BenchRun | None:
@@ -88,7 +88,7 @@ def _judge(
         reasons.append(
             f"p99 latency {p99:g} ms is above the limit {limit:g} ms "
             f"(latency_target_ms {config.latency_target_ms:g} x (1 - latency_margin "
-            f"{config.clean.latency_margin:g}))"
+            f"{config.noise.latency_margin:g}))"
         )
     return EngineVerdict(
         engine=path,
@@ -117,7 +117,7 @@ def decide_deploy(
     top = max(v.map50_95 or 0.0 for v in passing)
     # same form as clean's "clearly better": top - map > acc_margin
     equally_accurate = [
-        v for v in passing if within(top - (v.map50_95 or 0.0), config.clean.acc_margin)
+        v for v in passing if within(top - (v.map50_95 or 0.0), config.noise.acc_margin)
     ]
     best = min(equally_accurate, key=lambda v: (v.p99_ms or 0.0, v.engine))
     return DeployDecision(

@@ -11,10 +11,10 @@ from measure_fixtures import (
 )
 
 from edgekit.decisions.deploy import decide_deploy
-from edgekit.deploy_config import CleanConfig
+from edgekit.deploy_config import NoiseConfig
 
 # defaults from the template: latency_target_ms 20, max_acc_drop 1.0, production "locked",
-# clean.latency_margin 0.05 (so an engine needs p99 <= 19 ms), clean.acc_margin 0.2
+# noise.latency_margin 0.05 (so an engine needs p99 <= 19 ms), noise.acc_margin 0.2
 
 
 def test_all_engines_fail_so_deploy_refuses_and_explains_each() -> None:
@@ -64,7 +64,7 @@ def test_with_map_within_acc_margin_the_faster_engine_wins() -> None:
 def test_acc_margin_boundary_is_inclusive_and_candidates_are_measured_from_the_best() -> (
     None
 ):
-    cfg = config(clean=CleanConfig(acc_margin=0.5))
+    cfg = config(noise=NoiseConfig(acc_margin=0.5))
     bench = bench_of(
         bench_engine("a", locked=9),
         bench_engine("b", locked=10),
@@ -114,7 +114,7 @@ def test_decimal_values_exactly_at_a_margin_count_as_exactly_at_it() -> None:
 
 def test_the_latency_limit_is_target_times_one_minus_latency_margin() -> None:
     cfg = config(
-        latency_target_ms=20, clean=CleanConfig(latency_margin=0.25)
+        latency_target_ms=20, noise=NoiseConfig(latency_margin=0.25)
     )  # limit 15
     ev = eval_of(eval_engine("a", 40), eval_engine("b", 40))
     ok = decide_deploy(
@@ -125,7 +125,7 @@ def test_the_latency_limit_is_target_times_one_minus_latency_margin() -> None:
     assert ok.chosen == "a"  # exactly at the limit passes
     assert next(v for v in ok.engines if v.engine == "b").status == "fail"
     zero = decide_deploy(
-        config(clean=CleanConfig(latency_margin=0)),
+        config(noise=NoiseConfig(latency_margin=0)),
         bench_of(bench_engine("a", locked=20.0)),
         eval_of(eval_engine("a", 40)),
     )

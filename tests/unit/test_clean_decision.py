@@ -11,9 +11,10 @@ from edgekit.decisions.clean import (
     decide_clean,
     group_key,
 )
-from edgekit.deploy_config import CleanConfig
+from edgekit.deploy_config import CleanConfig, NoiseConfig
 
-MARGINS = CleanConfig()  # fixed [imgsz], latency_margin 0.05, acc_margin 0.2
+CLEAN = CleanConfig()  # fixed [imgsz]
+NOISE = NoiseConfig()  # latency_margin 0.05, acc_margin 0.2
 
 
 def rec(
@@ -46,7 +47,7 @@ def rec(
 
 
 def verdicts(*records: EngineRecord, clocks: str = "locked") -> dict[str, CleanVerdict]:
-    out = decide_clean(list(records), MARGINS, clocks)  # type: ignore[arg-type]
+    out = decide_clean(list(records), CLEAN, NOISE, clocks)  # type: ignore[arg-type]
     return {v.engine: v for v in out}
 
 
@@ -143,23 +144,25 @@ def test_the_group_key_is_stable_for_equal_conditions_and_differs_otherwise() ->
 
 
 def test_list_valued_fixed_fields_group_correctly() -> None:
-    margins = CleanConfig(fixed=["precisions"])
+    clean = CleanConfig(fixed=["precisions"])
     a = rec("a", locked=20, mAP=38, fixed={"precisions": ["fp16", "int8"]})
     b = rec("b", locked=9, mAP=40, fixed={"precisions": ["fp16", "int8"]})
-    out = {v.engine: v for v in decide_clean([a, b], margins, "locked")}
+    out = {v.engine: v for v in decide_clean([a, b], clean, NOISE, "locked")}
     assert out["a"].action == "delete"
 
 
 def test_fixed_keys_must_match_the_config() -> None:
     with pytest.raises(ValueError, match="fixed"):
-        decide_clean([rec("a", fixed={})], MARGINS, "locked")
+        decide_clean([rec("a", fixed={})], CLEAN, NOISE, "locked")
     with pytest.raises(ValueError, match="fixed"):
-        decide_clean([rec("a", fixed={"imgsz": 640, "extra": 1})], MARGINS, "locked")
+        decide_clean(
+            [rec("a", fixed={"imgsz": 640, "extra": 1})], CLEAN, NOISE, "locked"
+        )
 
 
 def test_duplicate_engine_paths_are_rejected() -> None:
     with pytest.raises(ValueError, match="more than once"):
-        decide_clean([rec("a"), rec("a")], MARGINS, "locked")
+        decide_clean([rec("a"), rec("a")], CLEAN, NOISE, "locked")
 
 
 # --- never deleted ---------------------------------------------------------------------
@@ -232,16 +235,16 @@ def test_a_throttled_default_run_does_not_matter_for_locked_production() -> None
 def test_duplicate_run_clocks_in_a_record_are_rejected() -> None:
     runs = (CleanRun("locked", 1.0, False), CleanRun("locked", 2.0, False))
     with pytest.raises(ValueError, match="clocks"):
-        decide_clean([rec("a", runs=runs)], MARGINS, "locked")
+        decide_clean([rec("a", runs=runs)], CLEAN, NOISE, "locked")
 
 
 # --- output ------------------------------------------------------------------------------
 
 
 def test_verdicts_are_sorted_by_engine_path_and_cover_every_record() -> None:
-    out = decide_clean([rec("z"), rec("a"), rec("m")], MARGINS, "locked")
+    out = decide_clean([rec("z"), rec("a"), rec("m")], CLEAN, NOISE, "locked")
     assert [v.engine for v in out] == ["a", "m", "z"]
 
 
 def test_no_records_gives_no_verdicts() -> None:
-    assert decide_clean([], MARGINS, "locked") == []
+    assert decide_clean([], CLEAN, NOISE, "locked") == []

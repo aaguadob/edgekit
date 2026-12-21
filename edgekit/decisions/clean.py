@@ -8,12 +8,12 @@ bench run only.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from edgekit.decisions import exceeds
-from edgekit.deploy_config import CleanConfig
+from edgekit.deploy_config import CleanConfig, NoiseConfig
 
 THROTTLED_REASON = "measurement invalid: thermal throttling"
 
@@ -65,13 +65,13 @@ def group_key(record: EngineRecord) -> str:
 
 
 def dominates(
-    b_p99: float, b_map: float, a_p99: float, a_map: float, margins: CleanConfig
+    b_p99: float, b_map: float, a_p99: float, a_map: float, noise: NoiseConfig
 ) -> bool:
     """B dominates A: at least as fast and as accurate, and clearly better on one."""
     if b_p99 > a_p99 or b_map < a_map:
         return False
-    return exceeds(a_p99 - b_p99, margins.latency_margin * a_p99) or exceeds(
-        b_map - a_map, margins.acc_margin
+    return exceeds(a_p99 - b_p99, noise.latency_margin * a_p99) or exceeds(
+        b_map - a_map, noise.acc_margin
     )
 
 
@@ -82,16 +82,16 @@ class _Measured:
     map50_95: float
 
 
-def _validate(records: Sequence[EngineRecord], margins: CleanConfig) -> None:
+def _validate(records: Sequence[EngineRecord], clean: CleanConfig) -> None:
     paths = [r.engine for r in records]
     dupes = sorted({p for p in paths if paths.count(p) > 1})
     if dupes:
         raise ValueError(f"engine listed more than once: {dupes}")
     for r in records:
-        if set(r.fixed) != set(margins.fixed):
+        if set(r.fixed) != set(clean.fixed):
             raise ValueError(
                 f"{r.engine}: fixed fields {sorted(r.fixed)} do not match "
-                f"clean.fixed {sorted(margins.fixed)}"
+                f"clean.fixed {sorted(clean.fixed)}"
             )
         if len({run.clocks for run in r.runs}) != len(r.runs):
             raise ValueError(f"{r.engine}: more than one run for a clocks condition")
@@ -113,11 +113,11 @@ def _unmeasurable(record: EngineRecord, clocks: str) -> str | None:
 
 def decide_clean(
     records: Sequence[EngineRecord],
-    margins: CleanConfig,
+    clean: CleanConfig,
+    noise: NoiseConfig,
     production_clocks: Literal["locked", "default"],
-    dominates_fn: Callable[..., bool] = dominates,
 ) -> list[CleanVerdict]:
-    _validate(records, margins)
+    _validate(records, clean)
     out: dict[str, CleanVerdict] = {}
     groups: dict[str, list[_Measured]] = {}
     for r in records:
@@ -132,7 +132,7 @@ def decide_clean(
     for members in groups.values():
 
         def beats(b: _Measured, a: _Measured) -> bool:
-            return dominates_fn(b.p99, b.map50_95, a.p99, a.map50_95, margins)
+            return dominates(b.p99, b.map50_95, a.p99, a.map50_95, noise)
 
         undominated = [m for m in members if not any(beats(o, m) for o in members)]
         for m in members:

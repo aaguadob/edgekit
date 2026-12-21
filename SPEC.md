@@ -152,19 +152,20 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   max_acc_drop: 1.0            # mAP50-95 points vs the reference model
   power_mode: MAXN             # recorded and checked by bench
   production_clocks: locked    # clocks condition deploy and clean judge engines by: locked | default
+  noise:                       # differences smaller than these are noise, in deploy and in clean
+    latency_margin: 0.05       # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise
+    acc_margin: 0.2            # mAP50-95 points: smaller accuracy differences are noise
   clean:
     fixed: [imgsz]             # fields that must match for engines to be compared
-    latency_margin: 0.05       # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise
-    acc_margin: 0.2            # mAP50-95 points: deploy and clean treat smaller differences as noise
   
   ```
-- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
+- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `noise`, `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both `noise` margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
 - **Report:** `<name>/reports/init.json`, written only when the project is created: `timestamp`, `project`, `model` (`{source: "file" | "name", value}`), `created` (every path `init` wrote, relative to the project), `warnings` (`{id, message}` as in `doctor`), `result`.
 - **Exit codes:** 0 = created · 1 = folder exists (use `--force`) · 2 = could not run (missing or non-file checkpoint, empty name, name is an existing file, invalid value). Invalid input (exit 1 or 2) creates and changes nothing; a write failure partway through (disk full, permissions) also exits 2 but may leave a partial folder.
 - **Checked by:**
   - Unit tests: every folder and README is created; `deploy.yaml` validates against `edgekit/schemas/deploy.json`; existing folder → exit 1, `--force` rewrites and keeps other files; missing checkpoint → exit 2 with nothing created
   - Unit tests: a model name is recorded with no network call and no LibreYOLO import attempt; no `--license` → `UNKNOWN` plus a warning; YAML-hostile values (`NO`, `null`, `a: b # c`) stay strings
-  - Unit tests: `DeployConfig` rejects a missing field, a negative latency and an unknown precision with a message naming the field
+  - Unit tests: `DeployConfig` rejects a missing field, a negative latency and an unknown precision with a message naming the field; the margins are accepted only in `noise:` (inside `clean:` they are rejected as unknown), and `noise` defaults to the template values
   - Unit tests: `--model-source` overrides the rule both ways and an invalid value exits 2; `model_treated_as_name` appears for a missing `.pt` file and not for a real file or a name that does not end in `.pt`
 
 ### export
@@ -218,8 +219,8 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 
 - **Purpose:** pick the most accurate engine that meets the latency target within the allowed accuracy drop, or refuse and explain.
 - **Method:** runs `doctor` (stops if it fails) → `export` → `bench` → `eval`, then decides:
-  - Passing engines = accuracy drop ≤ `max_acc_drop` and production-condition p99 model-only latency ≤ `latency_target_ms × (1 − latency_margin)`. `latency_margin` is the value in the `clean:` section of `deploy.yaml`: it is the safety margin on the target here, and the noise margin in `clean`
-  - Let M be the best mAP50-95 among passing engines. Engines with `M − mAP ≤ acc_margin` (also from the `clean:` section) count as equally accurate, because smaller differences are noise. Choose the one with the lowest p99; if none passes, refuse
+  - Passing engines = accuracy drop ≤ `max_acc_drop` and production-condition p99 model-only latency ≤ `latency_target_ms × (1 − latency_margin)`. `latency_margin` is the value in the `noise:` section of `deploy.yaml`: it is the safety margin on the target here, and the noise margin in `clean`
+  - Let M be the best mAP50-95 among passing engines. Engines with `M − mAP ≤ acc_margin` (also from the `noise:` section) count as equally accurate, because smaller differences are noise. Choose the one with the lowest p99; if none passes, refuse
   - Tie-break, so the result is always the same: equal p99 → engine path in alphabetical order (the path, not the bare file name, because file names can repeat across folders). Engines that are not equally accurate are never decided by this: the more accurate one wins even if it is slower
   - Latency is read from the `bench` run whose clocks condition equals `production_clocks` in `deploy.yaml`. An engine with no such run, no `eval` result, or a failed `bench` or `eval` fails as a missing measurement (the reason says which and carries the error). A run marked `throttled` fails with "measurement invalid: thermal throttling"
   - Every comparison against a limit or a margin has an absolute tolerance of 1e-9, so a decimal value exactly at it counts as exactly at it (`40.0 − 39.8` is `0.2` here, although it is `0.20000000000000284` in floating point). The same applies in `clean`
@@ -248,8 +249,8 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   Precision, model and (unless fixed) input size may differ: those are the trade-offs being compared.
 - **Decision rule:** within a group, engine A is deleted if some engine B dominates it:
   - B's p99 model-only latency ≤ A's, and B's mAP50-95 ≥ A's, and
-  - B is clearly better on at least one: latency lower by more than `latency_margin`, or mAP higher by more than `acc_margin`
-  - `latency_margin` is a fraction of the slower engine's p99 (A is clearly slower than B when `A.p99 − B.p99 > latency_margin × A.p99`); `acc_margin` is in mAP50-95 points. A difference exactly at a margin is not "clearly better"
+  - B is clearly better on at least one: latency lower by more than `noise.latency_margin`, or mAP higher by more than `noise.acc_margin`
+  - The margins are the `noise:` section of `deploy.yaml`, shared with `deploy`. `latency_margin` is a fraction of the slower engine's p99 (A is clearly slower than B when `A.p99 − B.p99 > latency_margin × A.p99`); `acc_margin` is in mAP50-95 points. A difference exactly at a margin is not "clearly better"
   - Each engine is judged by its `bench` run whose clocks condition equals `production_clocks` in `deploy.yaml`, so the comparison is always like for like. The reason of a deletion names a dominating engine that is itself kept (the fastest one, then the most accurate, then by path), so every deletion points at an engine that stays
 
   Engines not dominated by any other are kept: they are the real speed/accuracy trade-offs.
