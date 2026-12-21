@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "CleanConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "fixed": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fixed",
+          "type": "array"
+        },
+        "latency_margin": {
+          "default": 0.05,
+          "minimum": 0,
+          "title": "Latency Margin",
+          "type": "number"
+        },
+        "acc_margin": {
+          "default": 0.2,
+          "minimum": 0,
+          "title": "Acc Margin",
+          "type": "number"
+        }
+      },
+      "title": "CleanConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "model_license": {
+      "minLength": 1,
+      "title": "Model License",
+      "type": "string"
+    },
+    "imgsz": {
+      "exclusiveMinimum": 0,
+      "title": "Imgsz",
+      "type": "integer"
+    },
+    "val_data": {
+      "minLength": 1,
+      "title": "Val Data",
+      "type": "string"
+    },
+    "calib_data": {
+      "minLength": 1,
+      "title": "Calib Data",
+      "type": "string"
+    },
+    "precisions": {
+      "items": {
+        "enum": [
+          "fp16",
+          "int8"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Precisions",
+      "type": "array"
+    },
+    "latency_target_ms": {
+      "exclusiveMinimum": 0,
+      "title": "Latency Target Ms",
+      "type": "number"
+    },
+    "max_acc_drop": {
+      "minimum": 0,
+      "title": "Max Acc Drop",
+      "type": "number"
+    },
+    "power_mode": {
+      "minLength": 1,
+      "title": "Power Mode",
+      "type": "string"
+    },
+    "clean": {
+      "$ref": "#/$defs/CleanConfig"
+    }
+  },
+  "required": [
+    "model",
+    "model_license",
+    "imgsz",
+    "val_data",
+    "calib_data",
+    "precisions",
+    "latency_target_ms",
+    "max_acc_drop",
+    "power_mode"
+  ],
+  "title": "DeployConfig",
+  "type": "object"
+}
