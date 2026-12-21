@@ -79,6 +79,6 @@ Open points:
 - A bare `foo.pt` that does not exist locally is recorded as a model name; `init` now warns (`model_treated_as_name`) and `--model-source file` makes it exit 2. A typo in a name that does not end in `.pt` is still only caught later, in the container.
 - Any `--model` text containing a `/` is treated as a file path unless `--model-source name` is given (needed for Hugging Face-style ids such as `LibreYOLO/LibreYOLO9s`, if LibreYOLO accepts them; unconfirmed). The lowercase `libreyolo9s` spelling used in tests and examples is also unconfirmed (docs use names like `LibreYOLO9s.pt`); `init` records any name, so this only matters later in the container.
 - `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
-- Not verified: that LibreYOLO resolves the recorded names, including `.pt` ones (needs the container). CI for this branch: run 50788362717 on `b6caba8` was green; the final head is checked below.
+- Not verified: that LibreYOLO resolves the recorded names, including `.pt` ones (needs the container). CI: branch head `c2561ed` run 50788638146 green; merge commit `61633bc` on `main` run 50788717387 green. Task brief moved to `docs/tasks/done/`.
 
 Next: task 03 (likely `env`, which brings `--target container:<image>` for doctor).
