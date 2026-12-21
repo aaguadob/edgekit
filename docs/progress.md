@@ -56,3 +56,28 @@ Commit `e484e7c` ("doctor: report models and device detection") was written by b
 - An Orin on an L4T 36.x version missing from the JetPack table stays supported with `jetpack: "unknown"`, exit 0, and the warning `jetpack_unmapped` in the report and on screen.
 - One test edit, approved with the schema change: the report key-list test expects `warnings`.
 - CI on GitHub passed on the branch (head 8c9fc86) before merging with `--no-ff`.
+
+## 2026-12-21: task 02, init (branch `task/02-init`)
+
+Done:
+- `edgekit init <name> --model <path|name> [--license <id>] [--force]` creates `deploy.yaml`, `models/`, `data/val/`, `data/calib/`, `engines/`, `reports/`, each leaf folder with a one-line README, plus `reports/init.json`.
+- `DeployConfig` (`edgekit/deploy_config.py`) is the single definition of `deploy.yaml`; `load_deploy_config` is what the later commands should use. Errors name the field and the rule. JSON Schema exported to `edgekit/schemas/deploy.json` with `python -m edgekit.schemas`; a test fails if the committed file drifts from the model. `DeployConfig` is the authority, the schema its looser view.
+- New dependency `pyyaml` (runtime; dev: `types-pyyaml`, `jsonschema`, `types-jsonschema`).
+
+Decisions (see the task 02 plan):
+- `--force` rewrites only what `init` writes and never deletes other files.
+- The report is `<name>/reports/init.json`, written only when the project is created.
+- All `deploy.yaml` fields are required except `clean`; unknown keys are rejected.
+- `--model` is a local file when it exists or contains a `/`; otherwise it is a LibreYOLO model name. LibreYOLO names can end in `.pt` and are downloaded by name, so a suffix rule would misclassify them.
+- Every user value is written to YAML through JSON quoting, so `NO`, `null`, `123` and `a: b # c` stay strings.
+- One approved test edit: `test_cli.py` no longer expects `init` to be a stub.
+
+Verified locally: `uv run pytest tests/unit` (127 passed), `ruff check`, `ruff format --check`, `mypy` strict, schema regenerates with no diff, and a real `edgekit init` run in a scratch folder (exit 0, existing folder exit 1, missing checkpoint exit 2).
+
+Open points:
+- `model:` in `deploy.yaml` does not record whether it is a file or a LibreYOLO name (no field may be added without asking). `export` must apply the same rule `init` uses: an existing file or a `/` in the text means a file, otherwise a name.
+- A bare `foo.pt` that does not exist locally is recorded as a model name, so a typo in a checkpoint path without a `/` is only caught later, when the container tries to download it.
+- `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
+- Not verified: that LibreYOLO resolves the recorded names (needs the container); CI on GitHub for this branch (until it is pushed and run).
+
+Next: task 03 (likely `env`, which brings `--target container:<image>` for doctor).
