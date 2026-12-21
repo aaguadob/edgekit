@@ -103,6 +103,6 @@ Open points:
 - How `bench` decides that a run was thermally throttled is not specified; it is built with the `bench` command. SPEC only says the run is marked `throttled` and is then invalid.
 - Locking clocks from the base system with an explicit `--lock-clocks` flag, always restoring them, is built with the `bench` command (SPEC records the rule).
 - `DeployDecision` and `CleanVerdict` are internal dataclasses; the `deploy.json` and `clean.json` report schemas come with the commands.
-- Commit `085ac5b` (the task brief with link fixes) carries a `Claude Opus 5.5` trailer because it was made in the session turn that planned the task; the later commits name Sonnet 5.5.
+- Attribution: commit `085ac5b` (the task brief with link fixes) carries a `Claude Opus 5.5` trailer because it was made in the turn that planned the task. Commit `35f2ec5` (report models, `production_clocks`, schemas) was written by both Opus 5.5 (its first test file, before the session switched model) and Sonnet 5.5 (the rest), but carries only the Sonnet trailer. It is already pushed, so it is not rewritten. The remaining commits were written by Sonnet 5.5.
 
 Next: task 04 (not yet read).
