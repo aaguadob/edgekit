@@ -15,3 +15,30 @@ CI: the workflow ran on GitHub (public repo `aaguadob/edgekit`, Apache-2.0) and 
 History was rewritten before the first push so every commit uses the project identity (no work email).
 
 Next: pick the next task (likely `doctor`: device detection and the five checks, with the report schema).
+
+## 2026-12-21: task 01, doctor first version (branch `task/01-doctor`)
+
+Done:
+- `edgekit doctor` with `--target host` and `--report`; JSON report and on-screen summary; exit 0 (all pass) / 1 (a check failed) / 2 (could not run).
+- Device detection (`edgekit/device.py`) from `/proc/device-tree/model` and `/etc/nv_tegra_release`; not a Jetson or unsupported device exits 2, lists the supported devices, and still writes a report (`supported: false`, `checks: []`, `result: fail`).
+- All five checks (`edgekit/checks/`), each through probes (`edgekit/probes.py`); heavy packages are imported only inside probes, and a test asserts importing the CLI imports none of them.
+- Every check runs; one that fails or raises never stops the others.
+- Fixtures (`tests/unit/fixtures.py`) for a healthy JP 6.2 Orin Nano and each failing case.
+- Hardware tests written and skipped off-Jetson (`tests/hardware/`).
+
+Decisions (see the task 01 plan):
+- `--target host` runs `docker_runtime` only; the other four checks run for container targets (task: env). SPEC.md updated in the same commit.
+- `doctor` never pulls the test image (read-only). The container carries the `edgekit=1` label.
+- No report schema change: unreadable versions are the string `"unknown"`.
+- One test edit, approved in the plan: `test_cli.py` no longer expects `doctor` to be a stub.
+- The L4T to JetPack pairs 36.3.0 to 6.0, 36.4.0 to 6.1 and 36.4.3 to 6.2 were checked against NVIDIA release notes. 36.4.4 (JetPack 6.2.1) is left out, so it reports `unknown`.
+
+Verified locally: `uv run pytest tests/unit` (55 passed), `ruff check`, `ruff format --check`, `mypy` strict; `pytest -m jetson tests/hardware` gives 3 skipped; `uv run edgekit doctor` on the Mac exits 2 with "not a Jetson". CI on GitHub: not run for this branch yet (not pushed).
+
+Not verified, needs the Jetson (task file, "Later"):
+- Save real outputs as fixtures: `/proc/device-tree/model`, `/etc/nv_tegra_release` (does REVISION read "4.3"?), `/usr/local/cuda/version.json`, `dpkg-query` for TensorRT, `docker info`, and Docker's "Unable to find image" message.
+- Confirm `L4T_BASE_IMAGE` (`nvcr.io/nvidia/l4t-base:r36.2.0`) and the GPU device node test (`/dev/nvhost-gpu` or `/dev/nvgpu/igpu0/ctrl`).
+- The real torch, cv2 and TensorRT probes have never run; the TensorRT smoke test in particular is untested code.
+- Then run the hardware tests and the container tests once `--target container` exists.
+
+Next: task 02 (likely `env`, which brings `--target container:<image>`).
