@@ -5,6 +5,8 @@ from typer.testing import CliRunner
 from edgekit.cli import app
 
 COMMANDS = ["doctor", "env", "init", "export", "bench", "eval", "deploy", "clean"]
+# doctor is implemented (task 01); its behavior is tested in test_doctor_cmd.py.
+STUBS = [name for name in COMMANDS if name != "doctor"]
 
 runner = CliRunner()
 
@@ -21,7 +23,7 @@ def test_registered_commands_are_exactly_the_eight() -> None:
     assert sorted(group.commands) == sorted(COMMANDS)  # type: ignore[attr-defined]
 
 
-@pytest.mark.parametrize("name", COMMANDS)
+@pytest.mark.parametrize("name", STUBS)
 def test_stub_exits_2_and_says_not_implemented(name: str) -> None:
     result = runner.invoke(app, [name])
     assert result.exit_code == 2
