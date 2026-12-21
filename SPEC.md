@@ -248,13 +248,16 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 - **Decision rule:** within a group, engine A is deleted if some engine B dominates it:
   - B's p99 model-only latency ≤ A's, and B's mAP50-95 ≥ A's, and
   - B is clearly better on at least one: latency lower by more than `latency_margin`, or mAP higher by more than `acc_margin`
+  - `latency_margin` is a fraction of the slower engine's p99 (A is clearly slower than B when `A.p99 − B.p99 > latency_margin × A.p99`); `acc_margin` is in mAP50-95 points. A difference exactly at a margin is not "clearly better"
+  - Each engine is judged by its `bench` run whose clocks condition equals `production_clocks` in `deploy.yaml`, so the comparison is always like for like. The reason of a deletion names a dominating engine that is itself kept (the fastest one, then the most accurate, then by path), so every deletion points at an engine that stays
 
   Engines not dominated by any other are kept: they are the real speed/accuracy trade-offs.
 - **Never deletes:**
   - the engine chosen in the latest `deploy` report
   - images recorded in a registry entry or in `.edgekit/state.json`
   - source checkpoints and all reports
-  - any engine without both a `bench` and an `eval` report under the group's conditions
+  - any engine without both a `bench` and an `eval` report under the group's conditions, including one with no `bench` run for `production_clocks`
+  - any engine whose production-clocks run is marked `throttled` (the measurement is invalid): it is kept with the reason "measurement invalid: thermal throttling", is never compared, and never causes another engine to be deleted
   - running containers and any Docker item without the `edgekit=1` label
 - **Also removed with** `--docker`**:** stopped labeled containers, and labeled images not referenced by the registry or the state file. An engine's ONNX file is removed only if no kept engine was built from it.
 - **Output:** `reports/clean.json` plus a summary on screen. Per item: path or image tag, `keep` or `delete`, the reason and the size; then the groups and the total space freed. 
@@ -266,7 +269,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   ```
 - **Exit codes:** 0 = done (report only, or deletions applied) · 1 = a deletion failed (the report says which) · 2 = could not run
 - **Checked by:**
-  - Unit tests of the decision rule: an INT8 engine beaten by FP16 on both → delete; a faster-but-less-accurate pair → keep both; a difference inside the margins → keep; an engine missing its `eval` report → keep; engines with different TensorRT versions → never compared; the chosen engine → keep even if dominated
+  - Unit tests of the decision rule: an INT8 engine beaten by FP16 on both → delete; a faster-but-less-accurate pair → keep both; a difference inside the margins → keep; an engine missing its `eval` report → keep; engines with different TensorRT versions → never compared; the chosen engine → keep even if dominated; a throttled engine → keep; only production-clocks runs are compared. The rule is the pure function `decide_clean` in `edgekit/decisions/clean.py`
   - Integration test: a report-only run changes no files
   - Integration test: `--apply --docker` never removes an unlabeled image created by the test
 
