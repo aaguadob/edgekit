@@ -49,3 +49,10 @@ Next: task 02 (likely `env`, which brings `--target container:<image>`).
 ## Attribution note
 
 Commit `e484e7c` ("doctor: report models and device detection") was written by both Claude Opus 5.5 and Claude Sonnet 5.5, because the session model changed while it was being written, but it carries only the `Co-Authored-By: Claude Sonnet 5.5` trailer. The commit is already published on `main`, so its history was deliberately not rewritten.
+
+## Follow-up: unmapped L4T warning and `warnings` field (branch `fix/unmapped-l4t-warning`)
+
+- Approved schema change: the doctor report has a top-level `warnings` list of `{"id", "message"}` (after `checks`, before `result`), always present, empty when none. SPEC.md updated in the same commit.
+- An Orin on an L4T 36.x version missing from the JetPack table stays supported with `jetpack: "unknown"`, exit 0, and the warning `jetpack_unmapped` in the report and on screen.
+- One test edit, approved with the schema change: the report key-list test expects `warnings`.
+- CI on GitHub passed on the branch (head 8c9fc86) before merging with `--no-ff`.
