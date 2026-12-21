@@ -10,6 +10,8 @@ Done:
 
 Verified locally: `uv run ruff check .`, `uv run mypy edgekit`, `uv run pytest tests/unit` (11 passed, including a must-fail unknown-command case and an exact-command-set check); `uv run edgekit --help` lists all eight commands.
 
-Not verified: the CI workflow has never run (no git remote configured). Hardware tests untouched.
+CI: the workflow ran on GitHub (public repo `aaguadob/edgekit`, Apache-2.0) and passed on commit 39f362c: sync, ruff, mypy, pytest all green. GitHub warns that checkout@v4 and setup-uv@v5 target Node 20 (deprecated); bump them in a later task. Hardware tests untouched.
+
+History was rewritten before the first push so every commit uses the project identity (no work email).
 
 Next: pick the next task (likely `doctor`: device detection and the five checks, with the report schema).
