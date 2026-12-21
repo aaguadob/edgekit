@@ -41,7 +41,7 @@ def report(name: str = "demo") -> InitReport:
 
 
 def test_creates_every_folder_with_a_readme_and_a_valid_deploy_yaml() -> None:
-    code, _ = init("demo", "--model", "libreyolo9s", "--license", "MIT")
+    code, _ = init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
     assert code == 0
     for folder in LEAF_FOLDERS:
         readme = Path("demo", folder, "README.md")
@@ -54,7 +54,7 @@ def test_creates_every_folder_with_a_readme_and_a_valid_deploy_yaml() -> None:
 
 
 def test_report_lists_what_was_created_and_round_trips() -> None:
-    init("demo", "--model", "libreyolo9s", "--license", "MIT")
+    init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
     r = report()
     assert r.result == "pass" and r.project == "demo" and r.warnings == []
     assert "deploy.yaml" in r.created and "models/README.md" in r.created
@@ -76,18 +76,18 @@ def test_local_checkpoint_is_copied_and_referenced(in_tmp: Path) -> None:
 
 
 def test_a_model_name_is_recorded_without_a_copy() -> None:
-    init("demo", "--model", "libreyolo9s", "--license", "MIT")
-    assert load_deploy_config(Path("demo/deploy.yaml")).model == "libreyolo9s"
+    init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
+    assert load_deploy_config(Path("demo/deploy.yaml")).model == "LibreYOLO9s"
     assert list(Path("demo/models").iterdir()) == [Path("demo/models/README.md")]
-    assert report().model.source == "name" and report().model.value == "libreyolo9s"
+    assert report().model.source == "name" and report().model.value == "LibreYOLO9s"
 
 
 def test_a_bare_name_ending_in_pt_is_a_name_not_a_missing_file() -> None:
     # LibreYOLO model names can end in .pt and are downloaded by name later.
-    code, _ = init("demo", "--model", "libreyolo9s.pt", "--license", "MIT")
+    code, _ = init("demo", "--model", "LibreYOLO9s.pt", "--license", "MIT")
     assert (
         code == 0
-        and load_deploy_config(Path("demo/deploy.yaml")).model == "libreyolo9s.pt"
+        and load_deploy_config(Path("demo/deploy.yaml")).model == "LibreYOLO9s.pt"
     )
 
 
@@ -120,7 +120,7 @@ def test_a_model_name_needs_no_network_and_no_libreyolo_import_attempt(
         raise AssertionError("init touched the network")
 
     monkeypatch.setattr(socket, "socket", no_network)
-    code, _ = init("demo", "--model", "libreyolo9s", "--license", "MIT")
+    code, _ = init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
     assert code == 0
     assert import_spy.seen == [] and "libreyolo" not in sys.modules
 
@@ -129,7 +129,7 @@ def test_a_model_name_needs_no_network_and_no_libreyolo_import_attempt(
 
 
 def test_no_license_gives_unknown_and_a_warning_in_report_and_on_screen() -> None:
-    code, text = init("demo", "--model", "libreyolo9s")
+    code, text = init("demo", "--model", "LibreYOLO9s")
     assert code == 0  # a warning is not a failure
     assert load_deploy_config(Path("demo/deploy.yaml")).model_license == "UNKNOWN"
     assert [w.id for w in report().warnings] == ["license_unknown"]
@@ -137,7 +137,7 @@ def test_no_license_gives_unknown_and_a_warning_in_report_and_on_screen() -> Non
 
 
 def test_a_license_removes_the_warning() -> None:
-    code, text = init("demo", "--model", "libreyolo9s", "--license", "MIT")
+    code, text = init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
     assert code == 0 and report().warnings == [] and "warning" not in text.lower()
 
 
@@ -151,14 +151,14 @@ def test_yaml_hostile_values_stay_strings(value: str) -> None:
 
 
 def test_an_empty_license_exits_2_and_creates_nothing() -> None:
-    code, text = init("demo", "--model", "libreyolo9s", "--license", "")
+    code, text = init("demo", "--model", "LibreYOLO9s", "--license", "")
     assert code == 2 and "model_license" in text and not Path("demo").exists()
 
 
 # --- existing folder, --force ---------------------------------------------------
 
 
-def make_project(model: str = "libreyolo9s") -> None:
+def make_project(model: str = "LibreYOLO9s") -> None:
     assert init("demo", "--model", model, "--license", "MIT")[0] == 0
 
 
@@ -213,7 +213,7 @@ def test_a_folder_given_as_checkpoint_exits_2(in_tmp: Path) -> None:
 
 def test_a_project_name_that_is_an_existing_file_exits_2() -> None:
     Path("demo").write_text("i am a file")
-    code, text = init("demo", "--model", "libreyolo9s", "--license", "MIT", "--force")
+    code, text = init("demo", "--model", "LibreYOLO9s", "--license", "MIT", "--force")
     assert (
         code == 2
         and "not a folder" in text
@@ -222,7 +222,7 @@ def test_a_project_name_that_is_an_existing_file_exits_2() -> None:
 
 
 def test_an_empty_project_name_exits_2() -> None:
-    code, _ = init("", "--model", "libreyolo9s")
+    code, _ = init("", "--model", "LibreYOLO9s")
     assert code == 2
 
 
@@ -242,7 +242,7 @@ def test_the_rule_sets_model_source_in_deploy_yaml_and_the_report(in_tmp: Path) 
     (in_tmp / "w.pt").write_bytes(b"w")
     init("demo", "--model", "w.pt", "--license", "MIT")
     assert source_in_yaml() == "file" and report().model.source == "file"
-    init("other", "--model", "libreyolo9s", "--license", "MIT")
+    init("other", "--model", "LibreYOLO9s", "--license", "MIT")
     other = load_deploy_config(Path("other/deploy.yaml"))
     assert other.model_source == "name" and report("other").model.source == "name"
 
@@ -268,7 +268,7 @@ def test_model_source_name_overrides_an_existing_file(in_tmp: Path) -> None:
 
 def test_model_source_file_makes_a_missing_bare_name_exit_2() -> None:
     code, text = init(
-        "demo", "--model", "libreyolo9s", "--model-source", "file", "--license", "MIT"
+        "demo", "--model", "LibreYOLO9s", "--model-source", "file", "--license", "MIT"
     )
     assert code == 2 and "not found" in text and not Path("demo").exists()
 
@@ -284,7 +284,7 @@ def test_model_source_file_copies_an_existing_checkpoint(in_tmp: Path) -> None:
 
 def test_an_invalid_model_source_exits_2_and_creates_nothing() -> None:
     code, _ = init(
-        "demo", "--model", "libreyolo9s", "--model-source", "maybe", "--license", "MIT"
+        "demo", "--model", "LibreYOLO9s", "--model-source", "maybe", "--license", "MIT"
     )
     assert code == 2 and not Path("demo").exists()
 
@@ -298,7 +298,7 @@ def test_pt_name_without_a_file_warns_in_report_and_on_screen() -> None:
 
 
 def test_no_model_treated_as_name_warning_for_a_name_without_pt() -> None:
-    code, text = init("demo", "--model", "libreyolo9s", "--license", "MIT")
+    code, text = init("demo", "--model", "LibreYOLO9s", "--license", "MIT")
     assert code == 0 and report().warnings == [] and "no file" not in text
 
 

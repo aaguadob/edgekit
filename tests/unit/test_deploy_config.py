@@ -18,7 +18,7 @@ from edgekit.schemas import SCHEMA_DIR
 
 # The SPEC.md template, as plain data.
 SPEC_TEMPLATE: dict[str, Any] = {
-    "model": "models/libreyolo9s.pt",
+    "model": "models/LibreYOLO9s.pt",
     "model_source": "file",
     "model_license": "MIT",
     "imgsz": 640,
@@ -149,7 +149,7 @@ def test_all_problems_are_listed_at_once() -> None:
 def test_loader_reads_a_file(tmp_path: Path) -> None:
     f = tmp_path / "deploy.yaml"
     f.write_text(yaml.safe_dump(SPEC_TEMPLATE))
-    assert load_deploy_config(f).model == "models/libreyolo9s.pt"
+    assert load_deploy_config(f).model == "models/LibreYOLO9s.pt"
 
 
 def test_missing_file_is_a_config_error(tmp_path: Path) -> None:
@@ -269,7 +269,7 @@ def test_model_source_accepts_file_and_name(value: str) -> None:
 
 def test_model_source_is_rendered_and_round_trips() -> None:
     cfg = DeployConfig.from_template(
-        model="libreyolo9s.pt", model_license="MIT", model_source="name"
+        model="LibreYOLO9s.pt", model_license="MIT", model_source="name"
     )
     text = render_deploy_yaml(cfg)
     assert 'model_source: "name"' in text and parse_deploy_yaml(text) == cfg
