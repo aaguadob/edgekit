@@ -70,6 +70,14 @@ class DeployConfig(BaseModel):
         )
 
 
+def new_deploy_config(model: str, model_license: str) -> DeployConfig:
+    """The SPEC.md template for a new project; invalid values raise ConfigError."""
+    try:
+        return DeployConfig.from_template(model=model, model_license=model_license)
+    except ValidationError as exc:
+        raise ConfigError(_format("deploy.yaml", exc)) from exc
+
+
 def _describe(err: Any) -> str:
     ctx = err.get("ctx", {})
     kind = err["type"]
@@ -132,6 +140,11 @@ def _j(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _whole(value: float) -> str:
+    """20.0 as 20 (the SPEC template writes latency_target_ms: 20), 12.5 as 12.5."""
+    return _j(int(value) if value.is_integer() else value)
+
+
 def render_deploy_yaml(cfg: DeployConfig) -> str:
     """deploy.yaml text with the SPEC.md comments; every value is written via JSON."""
     c = cfg.clean
@@ -142,7 +155,7 @@ def render_deploy_yaml(cfg: DeployConfig) -> str:
         f"val_data: {_j(cfg.val_data)}\n"
         f"calib_data: {_j(cfg.calib_data)}\n"
         f"precisions: {_j(cfg.precisions)}\n"
-        f"latency_target_ms: {_j(cfg.latency_target_ms)}  # p99, model only\n"
+        f"latency_target_ms: {_whole(cfg.latency_target_ms)}  # p99, model only\n"
         f"max_acc_drop: {_j(cfg.max_acc_drop)}  # mAP50-95 points vs the reference model\n"
         f"power_mode: {_j(cfg.power_mode)}  # recorded and checked by bench\n"
         "clean:\n"

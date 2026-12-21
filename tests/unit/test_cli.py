@@ -5,8 +5,9 @@ from typer.testing import CliRunner
 from edgekit.cli import app
 
 COMMANDS = ["doctor", "env", "init", "export", "bench", "eval", "deploy", "clean"]
-# doctor is implemented (task 01); its behavior is tested in test_doctor_cmd.py.
-STUBS = [name for name in COMMANDS if name != "doctor"]
+# doctor (task 01) and init (task 02) are implemented; see test_doctor_cmd.py and
+# test_init_cmd.py.
+STUBS = [name for name in COMMANDS if name not in ("doctor", "init")]
 
 runner = CliRunner()
 

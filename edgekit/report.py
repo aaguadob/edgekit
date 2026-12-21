@@ -48,3 +48,24 @@ class DoctorReport(BaseModel):
 def utc_now_iso() -> str:
     """UTC time to the second with a Z suffix, as in SPEC's example."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class InitModel(BaseModel):
+    source: Literal["file", "name"]
+    value: str
+
+
+class InitReport(BaseModel):
+    """reports/init.json, written inside the new project. Same conventions as doctor:
+    timestamp, warnings list ({id, message}), result. `created` lists every path init
+    wrote (with --force, files it rewrote), relative to the project folder."""
+
+    timestamp: str
+    project: str
+    model: InitModel
+    created: list[str]
+    warnings: list[ReportWarning] = Field(default_factory=list)
+    result: Literal["pass", "fail"]
+
+    def to_json(self) -> str:
+        return self.model_dump_json(indent=2)

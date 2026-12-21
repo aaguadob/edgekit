@@ -202,6 +202,14 @@ def test_hostile_strings_survive_rendering_unchanged(value: str) -> None:
     assert back.model == value and back.model_license == value
 
 
+def test_rendered_numbers_look_like_the_spec_template() -> None:
+    cfg = DeployConfig.from_template(model="m", model_license="MIT")
+    text = render_deploy_yaml(cfg)
+    assert "latency_target_ms: 20  #" in text and "max_acc_drop: 1.0  #" in text
+    fractional = cfg.model_copy(update={"latency_target_ms": 12.5})
+    assert "latency_target_ms: 12.5  #" in render_deploy_yaml(fractional)
+
+
 # --- JSON Schema -------------------------------------------------------------
 
 
