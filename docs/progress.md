@@ -108,4 +108,11 @@ Open points:
 - `DeployDecision` and `CleanVerdict` are internal dataclasses; the `deploy.json` and `clean.json` report schemas come with the commands.
 - Attribution: commit `085ac5b` (the task brief with link fixes) carries a `Claude Opus 5.5` trailer because it was made in the turn that planned the task. Commit `35f2ec5` (report models, `production_clocks`, schemas) was written by both Opus 5.5 (its first test file, before the session switched model) and Sonnet 5.5 (the rest), but carries only the Sonnet trailer. It is already pushed, so it is not rewritten. The remaining commits were written by Sonnet 5.5.
 
+
+Merged (`--no-ff`, `84c67ee`); CI on `main` passed (run 50844299604). The brief moved to `docs/tasks/done/`. No fresh-clone check was run on the final head (the lockfile did not change in the last two commits).
+
+Correction to commit `ce36f15`: its message says "no assertion was edited", which is wrong. Three assertions in `tests/unit/test_deploy_config.py` changed with the margin move, as you instructed: `test_the_spec_template_loads` reads `cfg.noise.latency_margin` instead of `cfg.clean.latency_margin`; `test_clean_section_is_optional_and_defaults_to_the_spec_values` lost its two margin assertions and now checks only `fixed` (the margin defaults are asserted in the new `test_noise_section_is_optional_and_defaults_to_the_spec_values`); `test_negative_margins_are_rejected` now edits `noise` instead of `clean`. The commit is pushed, so it is corrected here instead of rewritten.
+
+Open point: `_fixed_names_real_fields` excludes only `clean`, so `clean.fixed: [noise]` validates and would group engines by their noise margins, which is meaningless. Excluding `noise` too changes what `deploy.yaml` accepts, so it waits for your decision.
+
 Next: task 04 (not yet read).
