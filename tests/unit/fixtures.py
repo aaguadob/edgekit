@@ -27,14 +27,18 @@ TEGRA_JP62 = (
     "# R36 (release), REVISION: 4.3, GCID: 38968081, BOARD: generic, "
     "EABI: aarch64, DATE: Wed Jan  8 01:49:37 UTC 2025\n"
 )
-TEGRA_UNMAPPED = "# R36 (release), REVISION: 9.9, GCID: 0, BOARD: generic, EABI: aarch64\n"
+TEGRA_UNMAPPED = (
+    "# R36 (release), REVISION: 9.9, GCID: 0, BOARD: generic, EABI: aarch64\n"
+)
 TEGRA_JP5 = "# R35 (release), REVISION: 4.1, GCID: 0, BOARD: t186ref, EABI: aarch64\n"
 # Not yet confirmed on real hardware: documented CUDA version.json.
 CUDA_JSON = '{"cuda": {"name": "CUDA SDK", "version": "12.6.68"}}'
 # Not yet confirmed on real hardware: `dpkg-query -W -f='${Version}' tensorrt`.
 TENSORRT_DPKG = "10.3.0.30-1+cuda12.5"
 # Not yet confirmed on real hardware: `docker info --format '{{json .Runtimes}}'`.
-DOCKER_INFO_NVIDIA = '{"nvidia":{"path":"nvidia-container-runtime"},"runc":{"path":"runc"}}'
+DOCKER_INFO_NVIDIA = (
+    '{"nvidia":{"path":"nvidia-container-runtime"},"runc":{"path":"runc"}}'
+)
 DOCKER_INFO_RUNC_ONLY = '{"runc":{"path":"runc"}}'
 
 
@@ -73,7 +77,9 @@ def healthy(**overrides: object) -> Probes:
     }
     commands = {
         ("dpkg-query", "-W", "-f=${Version}", "tensorrt"): CmdResult(0, TENSORRT_DPKG),
-        ("docker", "info", "--format", "{{json .Runtimes}}"): CmdResult(0, DOCKER_INFO_NVIDIA),
+        ("docker", "info", "--format", "{{json .Runtimes}}"): CmdResult(
+            0, DOCKER_INFO_NVIDIA
+        ),
         ("docker", "run"): CmdResult(0, "/dev/nvhost-gpu\n"),
     }
     probes = Probes(
@@ -96,7 +102,9 @@ def with_files(base: Probes, **changes: str | None) -> Probes:
         "cuda": "/usr/local/cuda/version.json",
     }
     over = {paths[k]: v for k, v in changes.items()}
-    return replace(base, read_file=lambda p: over[p] if p in over else base.read_file(p))
+    return replace(
+        base, read_file=lambda p: over[p] if p in over else base.read_file(p)
+    )
 
 
 def with_commands(base: Probes, **changes: CmdResult) -> Probes:
@@ -110,7 +118,9 @@ def with_commands(base: Probes, **changes: CmdResult) -> Probes:
     return replace(base, run_cmd=lambda c: _lookup(over, base, c))
 
 
-def _lookup(over: dict[tuple[str, ...], CmdResult], base: Probes, cmd: Sequence[str]) -> CmdResult:
+def _lookup(
+    over: dict[tuple[str, ...], CmdResult], base: Probes, cmd: Sequence[str]
+) -> CmdResult:
     for n in range(len(cmd), 0, -1):
         hit = over.get(tuple(cmd[:n]))
         if hit is not None:
@@ -119,6 +129,7 @@ def _lookup(over: dict[tuple[str, ...], CmdResult], base: Probes, cmd: Sequence[
 
 
 # --- the named fixtures from the task ---------------------------------------
+
 
 def jp62_orin_nano() -> Probes:
     return healthy()
@@ -137,7 +148,9 @@ def opencv_no_cuda() -> Probes:
 
 
 def trt_build_fails() -> Probes:
-    return healthy(trt_smoke_test=lambda: TrtResult(ok=False, error="builder returned None"))
+    return healthy(
+        trt_smoke_test=lambda: TrtResult(ok=False, error="builder returned None")
+    )
 
 
 def docker_no_nvidia_runtime() -> Probes:

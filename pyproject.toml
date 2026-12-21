@@ -38,3 +38,9 @@ packages = ["edgekit"]
 
 [tool.pytest.ini_options]
 markers = ["jetson: hardware tests, run only on the Jetson"]
+
+# torch, cv2, tensorrt and numpy are imported only inside probes and are not
+# installed on the base system, a Mac or CI, so mypy cannot resolve them.
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*", "cv2", "cv2.*", "tensorrt", "tensorrt.*", "numpy", "numpy.*"]
+ignore_missing_imports = true

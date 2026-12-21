@@ -20,7 +20,11 @@ SYSTEM = SystemInfo(
 
 def make(checks: list[CheckResult], result: str = "pass") -> DoctorReport:
     return DoctorReport(
-        timestamp="2027-01-10T14:02:00Z", target="host", system=SYSTEM, checks=checks, result=result
+        timestamp="2027-01-10T14:02:00Z",
+        target="host",
+        system=SYSTEM,
+        checks=checks,
+        result=result,
     )
 
 
@@ -28,7 +32,12 @@ def test_fix_is_omitted_when_empty_and_kept_when_set() -> None:
     report = make(
         [
             CheckResult(id="numpy_compat", status="pass", detail="numpy 1.26"),
-            CheckResult(id="opencv_cuda", status="fail", detail="no cuda", fix="use a CUDA build"),
+            CheckResult(
+                id="opencv_cuda",
+                status="fail",
+                detail="no cuda",
+                fix="use a CUDA build",
+            ),
         ],
         result="fail",
     )
