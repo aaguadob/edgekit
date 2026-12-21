@@ -1,6 +1,6 @@
 # Task: scaffold the repo
 
-Build: the structure in [SPEC.md](../../SPEC.md), section "Repo layout", and the tooling in "Tech stack".
+Build: the structure in [SPEC.md](../../../SPEC.md), section "Repo layout", and the tooling in "Tech stack".
 
 In scope now:
 
