@@ -9,7 +9,15 @@
           },
           "title": "Fixed",
           "type": "array"
-        },
+        }
+      },
+      "title": "CleanConfig",
+      "type": "object"
+    },
+    "NoiseConfig": {
+      "additionalProperties": false,
+      "description": "Differences smaller than these are noise. Used by both deploy and clean.",
+      "properties": {
         "latency_margin": {
           "default": 0.05,
           "minimum": 0,
@@ -23,7 +31,7 @@
           "type": "number"
         }
       },
-      "title": "CleanConfig",
+      "title": "NoiseConfig",
       "type": "object"
     }
   },
@@ -88,6 +96,18 @@
       "minLength": 1,
       "title": "Power Mode",
       "type": "string"
+    },
+    "production_clocks": {
+      "default": "locked",
+      "enum": [
+        "locked",
+        "default"
+      ],
+      "title": "Production Clocks",
+      "type": "string"
+    },
+    "noise": {
+      "$ref": "#/$defs/NoiseConfig"
     },
     "clean": {
       "$ref": "#/$defs/CleanConfig"

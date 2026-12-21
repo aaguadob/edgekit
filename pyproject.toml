@@ -23,6 +23,7 @@ dev = [
     "types-pyyaml>=6.0.12.20261220",
     "jsonschema>=4.26.0",
     "types-jsonschema>=4.26.0.20261220",
+    "hypothesis>=6.168.5",
 ]
 
 [build-system]

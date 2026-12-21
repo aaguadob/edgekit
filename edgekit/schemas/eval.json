@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "EvalEngine": {
+      "additionalProperties": false,
+      "description": "status ok: map and drop (mAP50-95 points versus the reference; negative when the\nengine beats it). status failed: only an error.",
+      "properties": {
+        "engine": {
+          "minLength": 1,
+          "title": "Engine",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapScore"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "drop": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Drop"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "engine",
+        "status"
+      ],
+      "title": "EvalEngine",
+      "type": "object"
+    },
+    "MapScore": {
+      "additionalProperties": false,
+      "properties": {
+        "map50_95": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Map50 95",
+          "type": "number"
+        },
+        "map50": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Map50",
+          "type": "number"
+        }
+      },
+      "required": [
+        "map50_95",
+        "map50"
+      ],
+      "title": "MapScore",
+      "type": "object"
+    },
+    "ReportWarning": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "message"
+      ],
+      "title": "ReportWarning",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "reports/eval.json.",
+  "properties": {
+    "timestamp": {
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "reference": {
+      "$ref": "#/$defs/MapScore"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/EvalEngine"
+      },
+      "title": "Engines",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/ReportWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail"
+      ],
+      "title": "Result",
+      "type": "string"
+    }
+  },
+  "required": [
+    "timestamp",
+    "reference",
+    "engines",
+    "result"
+  ],
+  "title": "EvalReport",
+  "type": "object"
+}

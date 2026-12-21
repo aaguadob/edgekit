@@ -4,7 +4,7 @@ Why this project exists and what success means. The design is in [`SPEC.md`](SPE
 
 ## Purpose
 
-An open-source Python toolkit that takes an NVIDIA Jetson from a fresh JetPack install to a running object-detection model. It diagnoses and sets up the software environment, then returns the fastest TensorRT engine that stays within an allowed accuracy drop, or refuses and says why.
+An open-source Python toolkit that takes an NVIDIA Jetson from a fresh JetPack install to a running object-detection model. It diagnoses and sets up the software environment, then returns the most accurate engine that meets the latency target, within the allowed accuracy drop, or refuses and says why.
 
 ## Who it is for and the problem
 

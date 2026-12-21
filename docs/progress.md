@@ -81,4 +81,31 @@ Open points:
 - `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
 - Not verified: that LibreYOLO resolves the recorded names, including `.pt` ones (needs the container). CI: branch head `c2561ed` run 50788638146 green; merge commit `61633bc` on `main` run 50788717387 green. Task brief moved to `docs/tasks/done/`.
 
-Next: task 03 (likely `env`, which brings `--target container:<image>` for doctor).
+## Task 03: decision logic for deploy and clean
+
+Done on branch `task/03-decision-logic`: `edgekit/decisions/deploy.py` (`decide_deploy`) and `edgekit/decisions/clean.py` (`decide_clean`), both pure (data in, data out), plus the `bench.json` and `eval.json` report models (`BenchReport`, `EvalReport` in `edgekit/report.py`) and their schemas in `edgekit/schemas/`.
+
+Decisions (agreed in the plan):
+- bench and eval reports carry the doctor/init envelope (`timestamp`, `warnings`, `result`). A failed engine has `status: failed` and an `error` and no measurements; deploy treats it as a missing measurement and repeats the error.
+- An `ok` bench engine has `power_mode` and `runs`: at most one run per clocks condition (`locked`, `default`), each with `model_only`, `end_to_end`, `throttled` and `temperature_c`.
+- `deploy.yaml` gained `production_clocks: locked | default` (optional, default `locked`). Deploy and clean judge each engine by its production-clocks run only; no such run is a missing measurement. This replaces the earlier idea of a `clocks_locked` group-key field.
+- A throttled production run fails in deploy ("measurement invalid: thermal throttling") and is kept and never compared in clean.
+- `latency_margin` is a fraction of the slower engine's p99; `acc_margin` is in mAP50-95 points; a difference exactly at a margin is not "clearly better".
+- The clean group key includes the class list, as SPEC says (the task brief listed only the validation hash).
+- **Deploy objective changed (your instruction, after the first version):** deploy now returns the most accurate engine that meets the latency target, not the fastest. Passing = accuracy drop ≤ `max_acc_drop` and production p99 ≤ `latency_target_ms × (1 − latency_margin)`. Among passing engines, M is the best mAP50-95; those with `M − mAP ≤ acc_margin` count as equally accurate and the lowest p99 wins, then the engine path. INTENT.md's Purpose sentence was changed with your explicit approval, and SPEC.md in the same commit. The task brief (`docs/tasks/03-decision-logic.md`) still says "choose the fastest" and "tie-break: higher mAP"; it is your file and I left it, so SPEC.md is the authority.
+- **Margins moved (your instruction, after the objective change):** `latency_margin` and `acc_margin` left the `clean:` section for a new optional top-level `noise:` section of `DeployConfig` (defaults 0.05 and 0.2), used by both deploy and clean. `clean:` keeps only `fixed`. A `deploy.yaml` that still has the margins inside `clean:` is rejected as an unknown key, on purpose. I had first read "keep the noise section move from before" the other way; you corrected me.
+- Property 5 is replaced by: no passing engine has mAP clearly higher than the chosen one beyond `acc_margin`. I also kept two sanity checks in that test (the chosen engine passes both limits, and among the equally accurate engines it has the lowest p99, then path). Two of my own earlier example tests encoded the old objective ("the fastest passing engine wins", "a value exactly at a limit passes") and were rewritten for the new rule.
+- Float boundaries: the first version compared with plain `<=`/`>`, and `40.0 − 39.8` is `0.20000000000000284`, so 39.8 fell outside a 0.2 margin of 40.0 and clean deleted an engine that was exactly at its margin (found in review; my boundary tests had used values that are exact in binary, and the property oracle shared the implementation's expression). Now every comparison against a limit or margin goes through `exceeds`/`within` in `edgekit/decisions/__init__.py` (tolerance 1e-9), in deploy (accuracy drop, p99 limit, equally accurate) and in clean (the two "clearly better" tests). The property oracles write the rules out literally in a different algebraic form, and the generators now include values that land exactly on limits and margins; with the tolerance set to 0 the properties fail.
+- A deletion names a dominator that is itself kept (fastest, then most accurate, then path), so every deletion points at an engine that stays.
+- `decide_clean(records, clean, noise, production_clocks)`. The `dominates_fn` parameter was removed (your instruction); the must-fail property test now monkeypatches `edgekit.decisions.clean.dominates` instead.
+
+Verified locally: `ruff check`, `ruff format --check`, `mypy edgekit` strict, 248 unit tests with and without `CI=1` (hypothesis profile), schemas regenerate with no diff. The property tests were also run against seven deliberate mutations of the real code (not committed); each turned a property red. One early version of the generator rarely produced engines in the same group, so a mutation went unnoticed; it now draws from a few shared groups.
+
+Open points:
+- `clean` needs device, TensorRT version, validation-data hash and class list for every engine, but the bench and eval reports (as specified) carry none of them. The `clean` command must collect them from the export and eval context; neither is recorded yet.
+- How `bench` decides that a run was thermally throttled is not specified; it is built with the `bench` command. SPEC only says the run is marked `throttled` and is then invalid.
+- Locking clocks from the base system with an explicit `--lock-clocks` flag, always restoring them, is built with the `bench` command (SPEC records the rule).
+- `DeployDecision` and `CleanVerdict` are internal dataclasses; the `deploy.json` and `clean.json` report schemas come with the commands.
+- Attribution: commit `085ac5b` (the task brief with link fixes) carries a `Claude Opus 5.5` trailer because it was made in the turn that planned the task. Commit `35f2ec5` (report models, `production_clocks`, schemas) was written by both Opus 5.5 (its first test file, before the session switched model) and Sonnet 5.5 (the rest), but carries only the Sonnet trailer. It is already pushed, so it is not rewritten. The remaining commits were written by Sonnet 5.5.
+
+Next: task 04 (not yet read).

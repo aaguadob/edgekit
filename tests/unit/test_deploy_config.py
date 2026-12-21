@@ -28,7 +28,8 @@ SPEC_TEMPLATE: dict[str, Any] = {
     "latency_target_ms": 20,
     "max_acc_drop": 1.0,
     "power_mode": "MAXN",
-    "clean": {"fixed": ["imgsz"], "latency_margin": 0.05, "acc_margin": 0.2},
+    "noise": {"latency_margin": 0.05, "acc_margin": 0.2},
+    "clean": {"fixed": ["imgsz"]},
 }
 
 
@@ -56,7 +57,7 @@ def without(*keys: str) -> dict[str, Any]:
 def test_the_spec_template_loads() -> None:
     cfg = parse(SPEC_TEMPLATE)
     assert cfg.imgsz == 640 and cfg.precisions == ["fp16", "int8"]
-    assert cfg.clean.fixed == ["imgsz"] and cfg.clean.latency_margin == 0.05
+    assert cfg.clean.fixed == ["imgsz"] and cfg.noise.latency_margin == 0.05
 
 
 def test_unknown_license_is_a_valid_value_export_refuses_it_later() -> None:
@@ -65,11 +66,7 @@ def test_unknown_license_is_a_valid_value_export_refuses_it_later() -> None:
 
 def test_clean_section_is_optional_and_defaults_to_the_spec_values() -> None:
     cfg = parse(without("clean"))
-    assert (cfg.clean.fixed, cfg.clean.latency_margin, cfg.clean.acc_margin) == (
-        ["imgsz"],
-        0.05,
-        0.2,
-    )
+    assert cfg.clean.fixed == ["imgsz"]
 
 
 # --- invalid: each message names the field ------------------------------------
@@ -111,8 +108,8 @@ def test_empty_and_duplicate_precisions_are_rejected() -> None:
 
 @pytest.mark.parametrize("margin", ["latency_margin", "acc_margin"])
 def test_negative_margins_are_rejected(margin: str) -> None:
-    clean = {**SPEC_TEMPLATE["clean"], margin: -0.1}
-    assert margin in reject(changed(clean=clean))
+    noise = {**SPEC_TEMPLATE["noise"], margin: -0.1}
+    assert margin in reject(changed(noise=noise))
 
 
 def test_unknown_key_is_rejected_so_a_typo_does_not_pass_silently() -> None:
@@ -273,3 +270,54 @@ def test_model_source_is_rendered_and_round_trips() -> None:
     )
     text = render_deploy_yaml(cfg)
     assert 'model_source: "name"' in text and parse_deploy_yaml(text) == cfg
+
+
+# --- production_clocks (approved schema change, task 03) -------------------------
+
+
+def test_production_clocks_defaults_to_locked() -> None:
+    assert parse(SPEC_TEMPLATE).production_clocks == "locked"
+
+
+@pytest.mark.parametrize("value", ["locked", "default"])
+def test_production_clocks_accepts_locked_and_default(value: str) -> None:
+    assert parse(changed(production_clocks=value)).production_clocks == value
+
+
+@pytest.mark.parametrize("value", ["fast", "", None, True])
+def test_production_clocks_rejects_other_values(value: object) -> None:
+    assert "production_clocks" in reject(changed(production_clocks=value))
+
+
+def test_production_clocks_is_rendered_and_round_trips() -> None:
+    cfg = DeployConfig.from_template(
+        model="m", model_license="MIT", model_source="name"
+    ).model_copy(update={"production_clocks": "default"})
+    text = render_deploy_yaml(cfg)
+    assert 'production_clocks: "default"' in text and parse_deploy_yaml(text) == cfg
+    fresh = render_deploy_yaml(
+        DeployConfig.from_template(model="m", model_license="MIT", model_source="name")
+    )
+    assert 'production_clocks: "locked"' in fresh
+
+
+def test_noise_section_is_optional_and_defaults_to_the_spec_values() -> None:
+    cfg = parse(without("noise"))
+    assert (cfg.noise.latency_margin, cfg.noise.acc_margin) == (0.05, 0.2)
+
+
+def test_margins_are_no_longer_accepted_inside_clean() -> None:
+    # they moved to the top-level noise section; a stale file must fail loudly
+    msg = reject(changed(clean={"fixed": ["imgsz"], "latency_margin": 0.05}))
+    assert "latency_margin" in msg and "not a known field" in msg
+
+
+def test_noise_rejects_an_unknown_key() -> None:
+    msg = reject(changed(noise={"latency_margin": 0.05, "acc": 1}))
+    assert "acc" in msg and "not a known field" in msg
+
+
+def test_noise_round_trips_through_the_rendered_yaml() -> None:
+    cfg = parse(changed(noise={"latency_margin": 0.1, "acc_margin": 0.5}))
+    again = parse_deploy_yaml(render_deploy_yaml(cfg))
+    assert again.noise == cfg.noise and "\nnoise:" in render_deploy_yaml(cfg)

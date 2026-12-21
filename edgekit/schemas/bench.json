@@ -1,0 +1,223 @@
+{
+  "$defs": {
+    "BenchEngine": {
+      "additionalProperties": false,
+      "description": "status ok: power_mode and 1-2 runs (at most one per clocks condition).\nstatus failed: only an error.",
+      "properties": {
+        "engine": {
+          "minLength": 1,
+          "title": "Engine",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "power_mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Power Mode"
+        },
+        "runs": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/BenchRun"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runs"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "engine",
+        "status"
+      ],
+      "title": "BenchEngine",
+      "type": "object"
+    },
+    "BenchRun": {
+      "additionalProperties": false,
+      "description": "One measurement of one engine under one clocks condition.",
+      "properties": {
+        "clocks": {
+          "enum": [
+            "locked",
+            "default"
+          ],
+          "title": "Clocks",
+          "type": "string"
+        },
+        "model_only": {
+          "$ref": "#/$defs/LatencyStats"
+        },
+        "end_to_end": {
+          "$ref": "#/$defs/LatencyStats"
+        },
+        "throttled": {
+          "title": "Throttled",
+          "type": "boolean"
+        },
+        "temperature_c": {
+          "$ref": "#/$defs/Temperature"
+        }
+      },
+      "required": [
+        "clocks",
+        "model_only",
+        "end_to_end",
+        "throttled",
+        "temperature_c"
+      ],
+      "title": "BenchRun",
+      "type": "object"
+    },
+    "LatencyStats": {
+      "additionalProperties": false,
+      "properties": {
+        "p50": {
+          "minimum": 0,
+          "title": "P50",
+          "type": "number"
+        },
+        "p90": {
+          "minimum": 0,
+          "title": "P90",
+          "type": "number"
+        },
+        "p99": {
+          "minimum": 0,
+          "title": "P99",
+          "type": "number"
+        },
+        "mean": {
+          "minimum": 0,
+          "title": "Mean",
+          "type": "number"
+        },
+        "std": {
+          "minimum": 0,
+          "title": "Std",
+          "type": "number"
+        },
+        "throughput_fps": {
+          "minimum": 0,
+          "title": "Throughput Fps",
+          "type": "number"
+        }
+      },
+      "required": [
+        "p50",
+        "p90",
+        "p99",
+        "mean",
+        "std",
+        "throughput_fps"
+      ],
+      "title": "LatencyStats",
+      "type": "object"
+    },
+    "ReportWarning": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "message"
+      ],
+      "title": "ReportWarning",
+      "type": "object"
+    },
+    "Temperature": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "Temperature",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "reports/bench.json.",
+  "properties": {
+    "timestamp": {
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/BenchEngine"
+      },
+      "title": "Engines",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/ReportWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail"
+      ],
+      "title": "Result",
+      "type": "string"
+    }
+  },
+  "required": [
+    "timestamp",
+    "engines",
+    "result"
+  ],
+  "title": "BenchReport",
+  "type": "object"
+}

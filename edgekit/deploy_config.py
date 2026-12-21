@@ -20,6 +20,13 @@ class CleanConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fixed: list[str] = Field(default_factory=lambda: ["imgsz"])
+
+
+class NoiseConfig(BaseModel):
+    """Differences smaller than these are noise. Used by both deploy and clean."""
+
+    model_config = ConfigDict(extra="forbid")
+
     latency_margin: float = Field(default=0.05, ge=0)
     acc_margin: float = Field(default=0.2, ge=0)
 
@@ -38,6 +45,8 @@ class DeployConfig(BaseModel):
     latency_target_ms: float = Field(gt=0)
     max_acc_drop: float = Field(ge=0)
     power_mode: str = Field(min_length=1)
+    production_clocks: Literal["locked", "default"] = "locked"
+    noise: NoiseConfig = Field(default_factory=NoiseConfig)
     clean: CleanConfig = Field(default_factory=CleanConfig)
 
     @field_validator("precisions")
@@ -156,6 +165,7 @@ def _whole(value: float) -> str:
 def render_deploy_yaml(cfg: DeployConfig) -> str:
     """deploy.yaml text with the SPEC.md comments; every value is written via JSON."""
     c = cfg.clean
+    n = cfg.noise
     return (
         f"model: {_j(cfg.model)}\n"
         f"model_source: {_j(cfg.model_source)}  # file: a checkpoint in this folder; name: a LibreYOLO model name\n"
@@ -167,8 +177,10 @@ def render_deploy_yaml(cfg: DeployConfig) -> str:
         f"latency_target_ms: {_whole(cfg.latency_target_ms)}  # p99, model only\n"
         f"max_acc_drop: {_j(cfg.max_acc_drop)}  # mAP50-95 points vs the reference model\n"
         f"power_mode: {_j(cfg.power_mode)}  # recorded and checked by bench\n"
+        f"production_clocks: {_j(cfg.production_clocks)}  # clocks condition deploy and clean judge engines by: locked | default\n"
+        "noise:  # differences smaller than these are noise, in deploy and in clean\n"
+        f"  latency_margin: {_j(n.latency_margin)}  # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise\n"
+        f"  acc_margin: {_j(n.acc_margin)}  # mAP50-95 points: smaller accuracy differences are noise\n"
         "clean:\n"
         f"  fixed: {_j(c.fixed)}  # fields that must match for engines to be compared\n"
-        f"  latency_margin: {_j(c.latency_margin)}  # 5%: smaller latency differences count as noise\n"
-        f"  acc_margin: {_j(c.acc_margin)}  # mAP50-95 points: smaller differences count as noise\n"
     )
