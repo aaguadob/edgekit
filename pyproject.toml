@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Take an NVIDIA Jetson from a fresh JetPack install to a running object-detection model."
 readme = "README.md"
 requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
     "typer>=0.12",
     "pydantic>=2",
