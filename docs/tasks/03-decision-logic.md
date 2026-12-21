@@ -1,3 +1,5 @@
+Objective changed during the task: deploy now picks the most accurate engine that meets the latency target. SPEC.md is the authority.
+
 # Task 03: decision logic for deploy and clean (no Jetson needed)
 
 Build the two decision rules from [SPEC.md](../../SPEC.md) as pure functions, plus the report formats they read. No measuring, no exporting, no deleting files yet.
