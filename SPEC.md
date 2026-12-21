@@ -141,7 +141,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 
   `deploy.yaml` template:
   ```yaml
-  model: models/<libreyolo9 checkpoint>.pt
+  model: models/<LibreYOLO9 checkpoint>.pt
   model_source: file              # file: a checkpoint in this folder; name: a LibreYOLO model name
   model_license: MIT              # license of these weights, checked by export
   imgsz: 640
