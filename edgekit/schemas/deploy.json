@@ -89,6 +89,15 @@
       "title": "Power Mode",
       "type": "string"
     },
+    "production_clocks": {
+      "default": "locked",
+      "enum": [
+        "locked",
+        "default"
+      ],
+      "title": "Production Clocks",
+      "type": "string"
+    },
     "clean": {
       "$ref": "#/$defs/CleanConfig"
     }

@@ -10,11 +10,20 @@ import json
 from pathlib import Path
 
 from edgekit.deploy_config import deploy_json_schema
+from edgekit.report import BenchReport, EvalReport
 
 SCHEMA_DIR = Path(__file__).parent
 
 
 def write_schemas() -> list[Path]:
-    path = SCHEMA_DIR / "deploy.json"
-    path.write_text(json.dumps(deploy_json_schema(), indent=2) + "\n", encoding="utf-8")
-    return [path]
+    schemas = {
+        "deploy.json": deploy_json_schema(),
+        "bench.json": BenchReport.model_json_schema(),
+        "eval.json": EvalReport.model_json_schema(),
+    }
+    written = []
+    for name, schema in schemas.items():
+        path = SCHEMA_DIR / name
+        path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8")
+        written.append(path)
+    return written

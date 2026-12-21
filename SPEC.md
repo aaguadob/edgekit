@@ -151,13 +151,14 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   latency_target_ms: 20        # p99, model only
   max_acc_drop: 1.0            # mAP50-95 points vs the reference model
   power_mode: MAXN             # recorded and checked by bench
+  production_clocks: locked    # clocks condition deploy and clean judge engines by: locked | default
   clean:
     fixed: [imgsz]             # fields that must match for engines to be compared
     latency_margin: 0.05       # 5%: smaller latency differences count as noise
     acc_margin: 0.2            # mAP50-95 points: smaller differences count as noise
   
   ```
-- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `clean`, which falls back to the template values; unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both margins ≥ 0, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
+- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
 - **Report:** `<name>/reports/init.json`, written only when the project is created: `timestamp`, `project`, `model` (`{source: "file" | "name", value}`), `created` (every path `init` wrote, relative to the project), `warnings` (`{id, message}` as in `doctor`), `result`.
 - **Exit codes:** 0 = created · 1 = folder exists (use `--force`) · 2 = could not run (missing or non-file checkpoint, empty name, name is an existing file, invalid value). Invalid input (exit 1 or 2) creates and changes nothing; a write failure partway through (disk full, permissions) also exits 2 but may leave a partial folder.
 - **Checked by:**
@@ -189,9 +190,13 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   - TensorRT Python runtime, batch 1
   - 50 warm-up runs, then 500 timed runs, timed with CUDA events
   - Reports model-only latency and end-to-end latency (pre-processing + model + post-processing) separately
-  - Records the power mode (`nvpmodel`), whether clocks are locked (`jetson_clocks`) and temperature at start and end
+  - Records the power mode (`nvpmodel`), the clocks condition (locked with `jetson_clocks`, or default) and temperature at start and end, and whether the Jetson throttled thermally during the run
+  - Measures each engine under at most one run per clocks condition. `deploy` and `clean` use only the run whose condition equals `production_clocks` in `deploy.yaml`; an engine with no such run counts as a missing measurement
+  - Locking clocks needs root. Run from the base system, `bench` locks clocks only when given an explicit `--lock-clocks` flag and always restores the previous clocks afterwards, even on failure. Not built yet: it comes with the `bench` command
 - **Input:** `--config deploy.yaml`, `--engines <paths>` (default: all in `engines/`), `--runs 500`
-- **Output:** `reports/bench.json`, per engine: p50, p90, p99, mean, std (ms), throughput (fps), power mode, clocks locked, temperatures.
+- **Output:** `reports/bench.json` (`edgekit/schemas/bench.json`, from `BenchReport` in `edgekit/report.py`): `timestamp`, `engines`, `warnings` (`{id, message}` as in `doctor`), `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`).
+  - An `ok` engine has `power_mode` and `runs`: one or two entries, at most one per `clocks` value (`locked`, `default`). Each run has `clocks`, `model_only` and `end_to_end` (each with `p50`, `p90`, `p99`, `mean`, `std` in ms and `throughput_fps`), `throttled` (true when the measurement was thermally throttled, so it is not valid) and `temperature_c` (`start`, `end`).
+  - A `failed` engine has no measurements, only its `error`.
 - **Exit codes:** 0 = all engines measured · 1 = an engine failed to run, or the power mode differs from `deploy.yaml` · 2 = could not run
 - **Checked by:**
   - Unit test: statistics on synthetic timings
@@ -202,7 +207,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 - **Purpose:** measure accuracy of each engine against the original model.
 - **Method:** the reference (PyTorch FP32) and every engine run on the same validation set through the same pre-processing and post-processing code (NMS, or none for NMS-free end-to-end variants); only the inference backend differs. Metrics: mAP50-95 and mAP50 with pycocotools.
 - **Input:** `--config deploy.yaml`, `--engines <paths>`
-- **Output:** `reports/eval.json`: reference mAP, mAP per engine, drop in points versus the reference.
+- **Output:** `reports/eval.json` (`edgekit/schemas/eval.json`, from `EvalReport`): `timestamp`, `reference` (`map50_95`, `map50`), `engines`, `warnings`, `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`). An `ok` engine has `map` (`map50_95`, `map50`) and `drop`, the mAP50-95 points versus the reference (`reference - engine`; negative when the engine is better). A `failed` engine has only its `error`.
 - **Exit codes:** 0 = all evaluated · 1 = an engine failed to run · 2 = could not run (missing validation data)
 - **Checked by:**
   - Hardware test: the reference model on a public validation subset reproduces its known mAP within a stated tolerance

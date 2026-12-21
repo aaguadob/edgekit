@@ -273,3 +273,32 @@ def test_model_source_is_rendered_and_round_trips() -> None:
     )
     text = render_deploy_yaml(cfg)
     assert 'model_source: "name"' in text and parse_deploy_yaml(text) == cfg
+
+
+# --- production_clocks (approved schema change, task 03) -------------------------
+
+
+def test_production_clocks_defaults_to_locked() -> None:
+    assert parse(SPEC_TEMPLATE).production_clocks == "locked"
+
+
+@pytest.mark.parametrize("value", ["locked", "default"])
+def test_production_clocks_accepts_locked_and_default(value: str) -> None:
+    assert parse(changed(production_clocks=value)).production_clocks == value
+
+
+@pytest.mark.parametrize("value", ["fast", "", None, True])
+def test_production_clocks_rejects_other_values(value: object) -> None:
+    assert "production_clocks" in reject(changed(production_clocks=value))
+
+
+def test_production_clocks_is_rendered_and_round_trips() -> None:
+    cfg = DeployConfig.from_template(
+        model="m", model_license="MIT", model_source="name"
+    ).model_copy(update={"production_clocks": "default"})
+    text = render_deploy_yaml(cfg)
+    assert 'production_clocks: "default"' in text and parse_deploy_yaml(text) == cfg
+    fresh = render_deploy_yaml(
+        DeployConfig.from_template(model="m", model_license="MIT", model_source="name")
+    )
+    assert 'production_clocks: "locked"' in fresh
