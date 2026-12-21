@@ -33,7 +33,7 @@ Decisions (see the task 01 plan):
 - One test edit, approved in the plan: `test_cli.py` no longer expects `doctor` to be a stub.
 - The L4T to JetPack pairs 36.3.0 to 6.0, 36.4.0 to 6.1 and 36.4.3 to 6.2 were checked against NVIDIA release notes. 36.4.4 (JetPack 6.2.1) is left out, so it reports `unknown`.
 
-Verified locally: `uv run pytest tests/unit` (55 passed), `ruff check`, `ruff format --check`, `mypy` strict; `pytest -m jetson tests/hardware` gives 3 skipped; `uv run edgekit doctor` on the Mac exits 2 with "not a Jetson". CI on GitHub: not run for this branch yet (not pushed).
+Verified locally: `uv run pytest tests/unit` (55 passed), `ruff check`, `ruff format --check`, `mypy` strict; `pytest -m jetson tests/hardware` gives 3 skipped; `uv run edgekit doctor` on the Mac exits 2 with "not a Jetson". CI on GitHub: passed for the branch (run 50773400173, commit a7d51af) before merging.
 
 Not verified, needs the Jetson (task file, "Later"):
 - Save real outputs as fixtures: `/proc/device-tree/model`, `/etc/nv_tegra_release` (does REVISION read "4.3"?), `/usr/local/cuda/version.json`, `dpkg-query` for TensorRT, `docker info`, and Docker's "Unable to find image" message.
