@@ -22,15 +22,36 @@ from edgekit.decisions.clean import (
     CleanVerdict,
     EngineRecord,
     decide_clean,
-    dominates,
     group_key,
 )
 from edgekit.decisions.deploy import decide_deploy
 from edgekit.deploy_config import CleanConfig
 from edgekit.report import BenchEngine, EvalEngine
 
-P99S = [5.0, 6.0, 9.5, 10.0, 10.4, 10.5, 12.0, 20.0]
-MAPS = [38.0, 39.8, 40.0, 40.1, 40.3, 41.0]
+EPS = 1e-9  # the oracles write the rules out literally, with an absolute tolerance
+
+
+def oracle_dominates(
+    b_p99: float, b_map: float, a_p99: float, a_map: float, m: CleanConfig
+) -> bool:
+    """SPEC: at least as fast and as accurate, and clearly better on one (latency lower
+    by more than latency_margin of the slower, or mAP higher by more than acc_margin).
+    Written in a different algebraic form from the implementation on purpose."""
+    return (
+        b_p99 <= a_p99
+        and b_map >= a_map
+        and (
+            b_p99 < a_p99 * (1 - m.latency_margin) - EPS
+            or b_map > a_map + m.acc_margin + EPS
+        )
+    )
+
+
+# Values are chosen to land exactly on limits and margins (targets 8, 10, 15, 25 with
+# margins 0.05 and 0.2 give limits 7.6, 9.5, 14.25, 23.75, 6.4, 8, 12, 20; mAP pairs 0.2
+# apart), because that is where float rounding bites: 40.0 - 39.8 is 0.2000000000000028.
+P99S = [5.0, 6.0, 6.4, 7.6, 8.0, 9.5, 10.0, 10.4, 12.0, 14.25, 20.0, 23.75]
+MAPS = [38.0, 39.0, 39.8, 40.0, 40.2, 40.4, 41.0]
 CLOCKS = st.sampled_from(["locked", "default"])
 
 
@@ -86,7 +107,7 @@ def check_clean(
     out: list[CleanVerdict],
     margins: CleanConfig,
     clocks: str,
-    rule: Callable[..., bool] = dominates,
+    rule: Callable[..., bool] = oracle_dominates,
 ) -> None:
     by_path = {r.engine: r for r in records}
     verdict = {v.engine: v for v in out}
@@ -123,6 +144,7 @@ def check_clean(
         assert any(verdict[p].action == "keep" for p in members)
 
 
+@settings(max_examples=400)
 @given(clean_records(), MARGINS, CLOCKS)
 def test_clean_never_deletes_chosen_unmeasured_or_unfair_and_names_a_real_dominator(
     records: list[EngineRecord], margins: CleanConfig, clocks: Any
@@ -186,7 +208,7 @@ def test_the_property_checker_catches_a_broken_dominance_rule() -> None:
 def deploy_inputs(draw: st.DrawFn) -> tuple[Any, list[BenchEngine], list[EvalEngine]]:
     cfg = config(
         latency_target_ms=draw(st.sampled_from([8.0, 10.0, 15.0, 25.0])),
-        max_acc_drop=draw(st.sampled_from([0.5, 1.0, 2.0])),
+        max_acc_drop=draw(st.sampled_from([0.2, 0.5, 1.0, 2.0])),
         production_clocks=draw(CLOCKS),
         clean=CleanConfig(
             latency_margin=draw(st.sampled_from([0.0, 0.05, 0.2])),
@@ -234,11 +256,12 @@ def qualifying(
         run = next((r for r in b.runs or [] if r.clocks == cfg.production_clocks), None)
         if run is None or run.throttled:
             continue
-        if run.model_only.p99 <= limit and e.drop <= cfg.max_acc_drop:
+        if run.model_only.p99 <= limit + EPS and e.drop <= cfg.max_acc_drop + EPS:
             out[b.engine] = (run.model_only.p99, e.map.map50_95)
     return out
 
 
+@settings(max_examples=400)
 @given(deploy_inputs())
 def test_no_passing_engine_is_clearly_more_accurate_than_the_chosen_one(
     inputs: tuple[Any, list[BenchEngine], list[EvalEngine]],
@@ -253,13 +276,13 @@ def test_no_passing_engine_is_clearly_more_accurate_than_the_chosen_one(
     p99, mp = passing[decision.chosen]
     # property 5: no passing engine has mAP clearly higher, beyond acc_margin
     for path, (_, other_map) in passing.items():
-        assert not other_map - mp > cfg.clean.acc_margin, (
+        assert not other_map > mp + cfg.clean.acc_margin + EPS, (
             f"{path} is clearly more accurate"
         )
     # and among the equally accurate ones the chosen engine has the lowest p99, then path
     best = max(m for _, m in passing.values())
     for path, (other_p99, other_map) in passing.items():
-        if best - other_map <= cfg.clean.acc_margin:
+        if other_map >= best - cfg.clean.acc_margin - EPS:
             assert (other_p99, path) >= (p99, decision.chosen)
 
 

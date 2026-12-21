@@ -91,6 +91,15 @@ def test_better_by_accuracy_margin_alone_deletes() -> None:
     assert v["a"].action == "delete"
 
 
+def test_a_decimal_difference_exactly_at_the_margin_is_not_clearly_better() -> None:
+    # 40.2 - 40.0 is 0.20000000000000284 in floats, but it is exactly acc_margin 0.2
+    v = verdicts(rec("a", locked=10, mAP=40.0), rec("b", locked=10, mAP=40.2))
+    assert {e.action for e in v.values()} == {"keep"}
+    # and 10.0 vs 9.5 is exactly the 5% latency margin
+    v = verdicts(rec("a", locked=10.0), rec("b", locked=9.5))
+    assert {e.action for e in v.values()} == {"keep"}
+
+
 def test_exact_equality_keeps_both() -> None:
     v = verdicts(rec("a"), rec("b"))
     assert {e.action for e in v.values()} == {"keep"}

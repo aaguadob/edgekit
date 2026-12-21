@@ -83,7 +83,33 @@ def test_a_p99_of_19_8_ms_fails_a_20_ms_target_with_a_5_percent_margin() -> None
     )
     (v,) = d.engines
     assert d.chosen is None and v.status == "fail"
-    assert len(v.reasons) == 1 and "19.8" in v.reasons[0] and "19" in v.reasons[0]
+    assert (
+        len(v.reasons) == 1 and "19.8" in v.reasons[0] and "limit 19 ms" in v.reasons[0]
+    )
+
+
+def test_decimal_values_exactly_at_a_margin_count_as_exactly_at_it() -> None:
+    # 40.0 - 39.8 is 0.20000000000000284 in floats, but it is exactly the 0.2 margin
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("fast", locked=9), bench_engine("slow", locked=18)),
+        eval_of(eval_engine("fast", 39.8), eval_engine("slow", 40.0)),
+    )
+    assert d.chosen == "fast"
+    # a p99 of exactly 19 ms is the limit for a 20 ms target with a 5% margin
+    at_limit = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=19.0)),
+        eval_of(eval_engine("a", 40)),
+    )
+    assert at_limit.chosen == "a"
+    # and a drop of exactly 1.0 point (41.2 - 40.2) is at max_acc_drop, not above it
+    drop = decide_deploy(
+        config(max_acc_drop=1.0),
+        bench_of(bench_engine("a", locked=10)),
+        eval_of(eval_engine("a", 39.0)),
+    )
+    assert drop.chosen == "a"
 
 
 def test_the_latency_limit_is_target_times_one_minus_latency_margin() -> None:
@@ -106,7 +132,7 @@ def test_the_latency_limit_is_target_times_one_minus_latency_margin() -> None:
     assert zero.chosen == "a"  # no margin: the old rule
 
 
-def test_a_p99_tie_goes_to_the_higher_map() -> None:
+def test_equal_p99_with_a_clearly_different_map_goes_to_the_more_accurate() -> None:
     d = decide_deploy(
         config(),
         bench_of(bench_engine("a", locked=10), bench_engine("b", locked=10)),

@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from edgekit.decisions import exceeds
 from edgekit.deploy_config import CleanConfig
 
 THROTTLED_REASON = "measurement invalid: thermal throttling"
@@ -69,8 +70,8 @@ def dominates(
     """B dominates A: at least as fast and as accurate, and clearly better on one."""
     if b_p99 > a_p99 or b_map < a_map:
         return False
-    return (a_p99 - b_p99 > margins.latency_margin * a_p99) or (
-        b_map - a_map > margins.acc_margin
+    return exceeds(a_p99 - b_p99, margins.latency_margin * a_p99) or exceeds(
+        b_map - a_map, margins.acc_margin
     )
 
 

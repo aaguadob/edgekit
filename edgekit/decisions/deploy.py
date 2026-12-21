@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from edgekit.decisions import exceeds, within
 from edgekit.deploy_config import DeployConfig
 from edgekit.report import BenchEngine, BenchReport, BenchRun, EvalEngine, EvalReport
 
@@ -73,12 +74,17 @@ def _judge(
     p99 = run.model_only.p99 if run is not None else None
     drop = ev.drop if ev is not None else None
     map50_95 = ev.map.map50_95 if ev is not None and ev.map is not None else None
-    if drop is not None and drop > config.max_acc_drop:
+    if drop is not None and exceeds(drop, config.max_acc_drop):
         reasons.append(
             f"accuracy drop {drop:g} points is above max_acc_drop {config.max_acc_drop:g}"
         )
     limit = latency_limit(config)
-    if run is not None and not run.throttled and p99 is not None and p99 > limit:
+    if (
+        run is not None
+        and not run.throttled
+        and p99 is not None
+        and exceeds(p99, limit)
+    ):
         reasons.append(
             f"p99 latency {p99:g} ms is above the limit {limit:g} ms "
             f"(latency_target_ms {config.latency_target_ms:g} x (1 - latency_margin "
@@ -111,7 +117,7 @@ def decide_deploy(
     top = max(v.map50_95 or 0.0 for v in passing)
     # same form as clean's "clearly better": top - map > acc_margin
     equally_accurate = [
-        v for v in passing if top - (v.map50_95 or 0.0) <= config.clean.acc_margin
+        v for v in passing if within(top - (v.map50_95 or 0.0), config.clean.acc_margin)
     ]
     best = min(equally_accurate, key=lambda v: (v.p99_ms or 0.0, v.engine))
     return DeployDecision(
