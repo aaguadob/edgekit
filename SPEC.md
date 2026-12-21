@@ -69,8 +69,8 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   }
   
   ```
-- **Checks it runs:**
-  - `docker_runtime` (base system only): Docker is installed and can start a container with the NVIDIA runtime that sees the GPU
+- **Checks it runs:** with `--target host` only `docker_runtime` runs (the base system has no PyTorch, OpenCV or TensorRT by design); the other four run for container targets.
+  - `docker_runtime` (base system only): Docker is installed and can start a container with the NVIDIA runtime that sees the GPU. It never pulls the test image (doctor is read-only); if the image is missing, the check fails and its `fix` names the `docker pull` command
   - `torch_cuda`: PyTorch imports and can use the GPU
   - `opencv_cuda`: OpenCV imports and is built with CUDA
   - `numpy_compat`: the NumPy version is compatible with OpenCV and PyTorch
