@@ -157,3 +157,28 @@ def test_report_lists_all_failures_from_the_cli(
 def test_real_probes_on_a_non_jetson_exit_2_not_a_jetson(tmp_path: Path) -> None:
     result = runner.invoke(app, ["doctor", "--report", str(tmp_path / "d.json")])
     assert result.exit_code == 2 and "not a jetson" in result.output.lower()
+
+
+# --- an Orin whose L4T version is not in the JetPack table ---------------------
+
+
+def test_unmapped_l4t_warns_but_stays_supported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    out = tmp_path / "doctor.json"
+    probes = fx.with_files(fx.healthy(), tegra=fx.TEGRA_UNMAPPED)
+    code, text = invoke(monkeypatch, probes, "--report", str(out))
+    assert code == 0  # a warning is not a failure
+    data = json.loads(out.read_text())
+    assert data["system"]["jetpack"] == "unknown" and data["system"]["l4t"] == "36.9.9"
+    assert data["system"]["supported"] is True and data["result"] == "pass"
+    assert "warning" in text.lower() and "36.9.9" in text and "jetpack" in text.lower()
+    # the warning is on screen only: the report keeps exactly the SPEC keys
+    assert list(data) == ["timestamp", "target", "system", "checks", "result"]
+
+
+def test_known_l4t_prints_no_warning(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    code, text = invoke(monkeypatch, fx.healthy(), "--report", str(tmp_path / "d.json"))
+    assert code == 0 and "warning" not in text.lower()

@@ -75,7 +75,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   - `opencv_cuda`: OpenCV imports and is built with CUDA
   - `numpy_compat`: the NumPy version is compatible with OpenCV and PyTorch
   - `trt_engine`: a tiny test model builds into a TensorRT engine and runs once
-- **Device detection:** model from `/proc/device-tree/model`, L4T version from `/etc/nv_tegra_release`. Unsupported device → exit 2 with the list of supported devices.
+- **Device detection:** model from `/proc/device-tree/model`, L4T version from `/etc/nv_tegra_release`. Unsupported device → exit 2 with the list of supported devices. An Orin on an L4T 36.x version missing from the JetPack table stays supported: `jetpack` is `"unknown"` and doctor prints a warning on screen (the report is unchanged).
 - **Fails when:** any check fails. It never stops at the first failure: it runs every check, so one report shows everything that is wrong.
 - **Checked by:**
   - Unit tests with faked environments (each check gets a passing and a failing case)

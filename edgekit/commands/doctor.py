@@ -62,6 +62,13 @@ def _report(target: str, system: SystemInfo, checks: list[CheckResult]) -> Docto
 def _summary(report: DoctorReport, path: Path) -> None:
     s = report.system
     typer.echo(f"edgekit doctor: {s.device}, L4T {s.l4t} (JetPack {s.jetpack})")
+    if s.jetpack == UNKNOWN:
+        # On screen only: the report format is a contract and has no warnings field.
+        typer.echo(
+            f"warning: L4T {s.l4t} is not in edgekit's JetPack table, so JetPack is "
+            "reported as unknown. The device is still supported (Orin, L4T 36).",
+            err=True,
+        )
     for c in report.checks:
         typer.echo(f"  [{'pass' if c.status == 'pass' else 'FAIL'}] {c.id}: {c.detail}")
         if c.fix:
