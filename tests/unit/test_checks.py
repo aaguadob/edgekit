@@ -53,6 +53,18 @@ def test_docker_runtime_fails_when_image_not_present_and_never_pulls() -> None:
     assert r.fix and f"docker pull {docker_runtime.L4T_BASE_IMAGE}" in r.fix
 
 
+def test_docker_runtime_detects_a_missing_image_by_inspect_without_running_it() -> None:
+    # Independent of Docker's wording: `docker image inspect` fails -> image is missing.
+    p = fx.with_commands(
+        fx.healthy(), docker_inspect=CmdResult(1, "", "Error: No such image")
+    )
+    p, calls = recording(p)
+    r = docker_runtime.check(p)
+    assert r.status == "fail"
+    assert r.fix and f"docker pull {docker_runtime.L4T_BASE_IMAGE}" in r.fix
+    assert not any(c[:2] == ["docker", "run"] for c in calls)
+
+
 def test_docker_runtime_fails_when_container_cannot_see_gpu() -> None:
     p = fx.with_commands(fx.healthy(), docker_run=CmdResult(1, "", "no such device"))
     r = docker_runtime.check(p)

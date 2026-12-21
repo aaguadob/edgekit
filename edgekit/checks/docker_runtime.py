@@ -20,6 +20,13 @@ def _fail(detail: str, fix: str) -> CheckResult:
     return CheckResult(id=ID, status="fail", detail=detail, fix=fix)
 
 
+def _missing_image() -> CheckResult:
+    return _fail(
+        f"test image {L4T_BASE_IMAGE} is not present locally (doctor never pulls)",
+        f"run: docker pull {L4T_BASE_IMAGE}",
+    )
+
+
 def check(probes: Probes) -> CheckResult:
     info = probes.run_cmd(["docker", "info", "--format", "{{json .Runtimes}}"])
     if info.returncode == 127:
@@ -43,6 +50,11 @@ def check(probes: Probes) -> CheckResult:
             "and restart Docker",
         )
 
+    # Read-only: is the test image already here? Decided by the exit code, not by Docker's
+    # wording (which differs once --pull never is set; UNCONFIRMED on hardware).
+    if probes.run_cmd(["docker", "image", "inspect", L4T_BASE_IMAGE]).returncode != 0:
+        return _missing_image()
+
     run = probes.run_cmd(
         [
             "docker", "run", "--rm", "--pull", "never", "--label", "edgekit=1",
@@ -55,11 +67,8 @@ def check(probes: Probes) -> CheckResult:
             status="pass",
             detail="nvidia runtime present, container sees the GPU",
         )
-    if "Unable to find image" in run.stderr:
-        return _fail(
-            f"test image {L4T_BASE_IMAGE} is not present locally (doctor never pulls)",
-            f"run: docker pull {L4T_BASE_IMAGE}",
-        )
+    if "Unable to find image" in run.stderr or "No such image" in run.stderr:
+        return _missing_image()  # fallback if the image vanished between the two calls
     return _fail(
         f"container started but cannot see the GPU: {run.stderr.strip() or 'exit ' + str(run.returncode)}",
         "check that nvidia is Docker's runtime and that JetPack's GPU drivers are installed",

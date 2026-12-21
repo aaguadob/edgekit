@@ -35,6 +35,9 @@ TEGRA_JP5 = "# R35 (release), REVISION: 4.1, GCID: 0, BOARD: t186ref, EABI: aarc
 CUDA_JSON = '{"cuda": {"name": "CUDA SDK", "version": "12.6.68"}}'
 # Not yet confirmed on real hardware: `dpkg-query -W -f='${Version}' tensorrt`.
 TENSORRT_DPKG = "10.3.0.30-1+cuda12.5"
+# Not yet confirmed on real hardware: the message of `docker run --pull never` for a
+# missing image is unknown (Docker may print "No such image", not "Unable to find image"),
+# so the check relies on `docker image inspect` first. See docker_runtime.py.
 # Not yet confirmed on real hardware: `docker info --format '{{json .Runtimes}}'`.
 DOCKER_INFO_NVIDIA = (
     '{"nvidia":{"path":"nvidia-container-runtime"},"runc":{"path":"runc"}}'
@@ -80,6 +83,7 @@ def healthy(**overrides: object) -> Probes:
         ("docker", "info", "--format", "{{json .Runtimes}}"): CmdResult(
             0, DOCKER_INFO_NVIDIA
         ),
+        ("docker", "image", "inspect"): CmdResult(0, "[{}]"),
         ("docker", "run"): CmdResult(0, "/dev/nvhost-gpu\n"),
     }
     probes = Probes(
@@ -108,9 +112,10 @@ def with_files(base: Probes, **changes: str | None) -> Probes:
 
 
 def with_commands(base: Probes, **changes: CmdResult) -> Probes:
-    """base, but with some commands replaced. Keys: docker_info, docker_run, dpkg."""
+    """base, but with some commands replaced. Keys: docker_info, docker_inspect, docker_run, dpkg."""
     keys = {
         "docker_info": ("docker", "info", "--format", "{{json .Runtimes}}"),
+        "docker_inspect": ("docker", "image", "inspect"),
         "docker_run": ("docker", "run"),
         "dpkg": ("dpkg-query", "-W", "-f=${Version}", "tensorrt"),
     }

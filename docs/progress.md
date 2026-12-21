@@ -37,6 +37,9 @@ Verified locally: `uv run pytest tests/unit` (55 passed), `ruff check`, `ruff fo
 
 Not verified, needs the Jetson (task file, "Later"):
 - Save real outputs as fixtures: `/proc/device-tree/model`, `/etc/nv_tegra_release` (does REVISION read "4.3"?), `/usr/local/cuda/version.json`, `dpkg-query` for TensorRT, `docker info`, and Docker's "Unable to find image" message.
+- Missing test image: doctor decides by `docker image inspect` (exit code), with a stderr match as fallback. The real message of `docker run --pull never` for a missing image is unconfirmed (the daemon was not running on the Mac to read it).
+- Labels: SPEC also requires `edgekit.key=<registry key>` on everything the tool creates; doctor's `--rm` test container has `edgekit=1` only, since doctor has no registry key. Open point for the env task.
+- The TensorRT smoke test allocates buffers through torch CUDA, so in a container with CPU-only torch `trt_engine` fails too, with a detail that blames TensorRT.
 - Confirm `L4T_BASE_IMAGE` (`nvcr.io/nvidia/l4t-base:r36.2.0`) and the GPU device node test (`/dev/nvhost-gpu` or `/dev/nvgpu/igpu0/ctrl`).
 - The real torch, cv2 and TensorRT probes have never run; the TensorRT smoke test in particular is untested code.
 - Then run the hardware tests and the container tests once `--target container` exists.
