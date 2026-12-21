@@ -29,6 +29,7 @@ class DeployConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", protected_namespaces=())
 
     model: str = Field(min_length=1)
+    model_source: Literal["file", "name"]
     model_license: str = Field(min_length=1)
     imgsz: int = Field(gt=0)
     val_data: str = Field(min_length=1)
@@ -55,10 +56,13 @@ class DeployConfig(BaseModel):
         return value
 
     @classmethod
-    def from_template(cls, model: str, model_license: str) -> DeployConfig:
-        """The SPEC.md template with the given model and license."""
+    def from_template(
+        cls, model: str, model_license: str, model_source: Literal["file", "name"]
+    ) -> DeployConfig:
+        """The SPEC.md template with the given model, its source and license."""
         return cls(
             model=model,
+            model_source=model_source,
             model_license=model_license,
             imgsz=640,
             val_data="data/val",
@@ -70,10 +74,14 @@ class DeployConfig(BaseModel):
         )
 
 
-def new_deploy_config(model: str, model_license: str) -> DeployConfig:
+def new_deploy_config(
+    model: str, model_license: str, model_source: Literal["file", "name"]
+) -> DeployConfig:
     """The SPEC.md template for a new project; invalid values raise ConfigError."""
     try:
-        return DeployConfig.from_template(model=model, model_license=model_license)
+        return DeployConfig.from_template(
+            model=model, model_license=model_license, model_source=model_source
+        )
     except ValidationError as exc:
         raise ConfigError(_format("deploy.yaml", exc)) from exc
 
@@ -150,6 +158,7 @@ def render_deploy_yaml(cfg: DeployConfig) -> str:
     c = cfg.clean
     return (
         f"model: {_j(cfg.model)}\n"
+        f"model_source: {_j(cfg.model_source)}  # file: a checkpoint in this folder; name: a LibreYOLO model name\n"
         f"model_license: {_j(cfg.model_license)}  # license of these weights, checked by export\n"
         f"imgsz: {_j(cfg.imgsz)}\n"
         f"val_data: {_j(cfg.val_data)}\n"

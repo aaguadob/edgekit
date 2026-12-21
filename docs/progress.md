@@ -69,15 +69,15 @@ Decisions (see the task 02 plan):
 - The report is `<name>/reports/init.json`, written only when the project is created.
 - All `deploy.yaml` fields are required except `clean`; unknown keys are rejected.
 - `--model` is a local file when it exists or contains a `/`; otherwise it is a LibreYOLO model name. LibreYOLO names can end in `.pt` and are downloaded by name, so a suffix rule would misclassify them.
+- Approved schema change (after the first review): `deploy.yaml` and `DeployConfig` gain a required `model_source` (`file` or `name`), so `export` reads it instead of re-deriving it from `model`. New `--model-source file|name` flag overrides the rule; warning `model_treated_as_name` for a missing `.pt` file recorded as a name (not shown when the user chose `--model-source`). The existing test fixtures gained the new required field; no assertion was changed.
 - Every user value is written to YAML through JSON quoting, so `NO`, `null`, `123` and `a: b # c` stay strings.
 - One approved test edit: `test_cli.py` no longer expects `init` to be a stub.
 
-Verified locally: `uv run pytest tests/unit` (127 passed), `ruff check`, `ruff format --check`, `mypy` strict, schema regenerates with no diff, and a real `edgekit init` run in a scratch folder (exit 0, existing folder exit 1, missing checkpoint exit 2).
+Verified locally: `uv run pytest tests/unit` (147 passed), `ruff check`, `ruff format --check`, `mypy` strict, schema regenerates with no diff, and a real `edgekit init` run in a scratch folder (exit 0, existing folder exit 1, missing checkpoint exit 2).
 
 Open points:
-- `model:` in `deploy.yaml` does not record whether it is a file or a LibreYOLO name (no field may be added without asking). `export` must apply the same rule `init` uses: an existing file or a `/` in the text means a file, otherwise a name.
-- A bare `foo.pt` that does not exist locally is recorded as a model name, so a typo in a checkpoint path without a `/` is only caught later, when the container tries to download it.
-- Any `--model` text containing a `/` is treated as a file path. If LibreYOLO accepts Hugging Face-style ids such as `LibreYOLO/LibreYOLO9s`, `init` would reject them with exit 2 (file not found); unconfirmed, so the rule is unchanged. The lowercase `libreyolo9s` spelling used in tests and examples is also unconfirmed (docs use names like `LibreYOLO9s.pt`); `init` records any name, so this only matters later in the container.
+- A bare `foo.pt` that does not exist locally is recorded as a model name; `init` now warns (`model_treated_as_name`) and `--model-source file` makes it exit 2. A typo in a name that does not end in `.pt` is still only caught later, in the container.
+- Any `--model` text containing a `/` is treated as a file path unless `--model-source name` is given (needed for Hugging Face-style ids such as `LibreYOLO/LibreYOLO9s`, if LibreYOLO accepts them; unconfirmed). The lowercase `libreyolo9s` spelling used in tests and examples is also unconfirmed (docs use names like `LibreYOLO9s.pt`); `init` records any name, so this only matters later in the container.
 - `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
 - Not verified: that LibreYOLO resolves the recorded names (needs the container); CI on GitHub for this branch (until it is pushed and run).
 

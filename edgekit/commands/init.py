@@ -6,6 +6,7 @@ Runs on the base system: no network, no LibreYOLO import, no model download.
 from __future__ import annotations
 
 import shutil
+from enum import Enum
 from pathlib import Path
 from typing import Annotated
 
@@ -32,6 +33,11 @@ FOLDERS = {
 }
 
 
+class ModelSource(str, Enum):
+    FILE = "file"
+    NAME = "name"
+
+
 def _stop(message: str, code: ExitCode) -> typer.Exit:
     typer.echo(f"init: {message}", err=True)
     return typer.Exit(code)
@@ -49,6 +55,14 @@ def run(
     model: Annotated[
         str, typer.Option(help="Path to a checkpoint, or a LibreYOLO model name.")
     ],
+    model_source: Annotated[
+        ModelSource | None,
+        typer.Option(
+            "--model-source",
+            help="Treat --model as a checkpoint file or a LibreYOLO model name "
+            "(default: a file if it exists or contains a /, otherwise a name).",
+        ),
+    ] = None,
     license_id: Annotated[
         str | None,
         typer.Option(
@@ -68,7 +82,10 @@ def run(
         raise _stop("the project name must not be empty", ExitCode.CANNOT_RUN)
     project = Path(name)
     source: Path | None = None
-    if _is_path(model):
+    is_file = (
+        _is_path(model) if model_source is None else model_source is ModelSource.FILE
+    )
+    if is_file:
         source = Path(model)
         if not source.exists():
             raise _stop(f"checkpoint not found: {model}", ExitCode.CANNOT_RUN)
@@ -85,7 +102,11 @@ def run(
     recorded = f"models/{source.name}" if source is not None else model
     license_value = UNKNOWN_LICENSE if license_id is None else license_id
     try:
-        config = new_deploy_config(model=recorded, model_license=license_value)
+        config = new_deploy_config(
+            model=recorded,
+            model_license=license_value,
+            model_source="file" if source is not None else "name",
+        )
         text = render_deploy_yaml(config)
         if parse_deploy_yaml(text) != config:
             raise ConfigError(
@@ -102,6 +123,19 @@ def run(
                 message=(
                     "model_license is UNKNOWN: pass --license <id> or edit deploy.yaml; "
                     "`export` refuses weights whose license is UNKNOWN."
+                ),
+            )
+        )
+
+    if model_source is None and source is None and model.endswith(".pt"):
+        warnings.append(
+            ReportWarning(
+                id="model_treated_as_name",
+                message=(
+                    f"{model} ends in .pt but there is no file with that name, so it is "
+                    "recorded as a LibreYOLO model name (downloaded later, in the container). "
+                    "If it is a checkpoint, check the path or pass --model-source file; "
+                    "pass --model-source name to silence this."
                 ),
             )
         )

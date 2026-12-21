@@ -34,6 +34,14 @@
       "title": "Model",
       "type": "string"
     },
+    "model_source": {
+      "enum": [
+        "file",
+        "name"
+      ],
+      "title": "Model Source",
+      "type": "string"
+    },
     "model_license": {
       "minLength": 1,
       "title": "Model License",
@@ -87,6 +95,7 @@
   },
   "required": [
     "model",
+    "model_source",
     "model_license",
     "imgsz",
     "val_data",

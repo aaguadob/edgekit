@@ -229,3 +229,95 @@ def test_an_empty_project_name_exits_2() -> None:
 def test_model_is_required() -> None:
     code, _ = init("demo")
     assert code == 2 and not Path("demo").exists()
+
+
+# --- model_source (approved schema change) --------------------------------------
+
+
+def source_in_yaml() -> str:
+    return load_deploy_config(Path("demo/deploy.yaml")).model_source
+
+
+def test_the_rule_sets_model_source_in_deploy_yaml_and_the_report(in_tmp: Path) -> None:
+    (in_tmp / "w.pt").write_bytes(b"w")
+    init("demo", "--model", "w.pt", "--license", "MIT")
+    assert source_in_yaml() == "file" and report().model.source == "file"
+    init("other", "--model", "libreyolo9s", "--license", "MIT")
+    other = load_deploy_config(Path("other/deploy.yaml"))
+    assert other.model_source == "name" and report("other").model.source == "name"
+
+
+def test_model_source_name_overrides_a_slash_so_hub_style_ids_work() -> None:
+    code, _ = init(
+        "demo", "--model", "org/model", "--model-source", "name", "--license", "MIT"
+    )
+    assert code == 0 and source_in_yaml() == "name"
+    assert load_deploy_config(Path("demo/deploy.yaml")).model == "org/model"
+    assert list(Path("demo/models").iterdir()) == [Path("demo/models/README.md")]
+    assert report().model.source == "name" and report().warnings == []
+
+
+def test_model_source_name_overrides_an_existing_file(in_tmp: Path) -> None:
+    (in_tmp / "w.pt").write_bytes(b"w")
+    code, _ = init(
+        "demo", "--model", "w.pt", "--model-source", "name", "--license", "MIT"
+    )
+    assert code == 0 and source_in_yaml() == "name"
+    assert list(Path("demo/models").iterdir()) == [Path("demo/models/README.md")]
+
+
+def test_model_source_file_makes_a_missing_bare_name_exit_2() -> None:
+    code, text = init(
+        "demo", "--model", "libreyolo9s", "--model-source", "file", "--license", "MIT"
+    )
+    assert code == 2 and "not found" in text and not Path("demo").exists()
+
+
+def test_model_source_file_copies_an_existing_checkpoint(in_tmp: Path) -> None:
+    (in_tmp / "w.pt").write_bytes(b"w")
+    code, _ = init(
+        "demo", "--model", "w.pt", "--model-source", "file", "--license", "MIT"
+    )
+    assert code == 0 and source_in_yaml() == "file"
+    assert Path("demo/models/w.pt").read_bytes() == b"w"
+
+
+def test_an_invalid_model_source_exits_2_and_creates_nothing() -> None:
+    code, _ = init(
+        "demo", "--model", "libreyolo9s", "--model-source", "maybe", "--license", "MIT"
+    )
+    assert code == 2 and not Path("demo").exists()
+
+
+def test_pt_name_without_a_file_warns_in_report_and_on_screen() -> None:
+    code, text = init("demo", "--model", "yolo9s.pt", "--license", "MIT")
+    assert code == 0 and source_in_yaml() == "name"
+    assert [w.id for w in report().warnings] == ["model_treated_as_name"]
+    assert "model_treated_as_name" in text or "yolo9s.pt" in text
+    assert "no file" in text
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--model", "libreyolo9s"],  # not a .pt text
+        ["--model", "yolo9s.pt", "--model-source", "name"],  # the user chose
+    ],
+)
+def test_no_model_treated_as_name_warning_otherwise(args: list[str]) -> None:
+    code, text = init("demo", *args, "--license", "MIT")
+    assert code == 0 and report().warnings == [] and "no file" not in text
+
+
+def test_no_model_treated_as_name_warning_for_a_real_checkpoint(in_tmp: Path) -> None:
+    (in_tmp / "w.pt").write_bytes(b"w")
+    init("demo", "--model", "w.pt", "--license", "MIT")
+    assert report().warnings == []
+
+
+def test_the_model_treated_as_name_warning_comes_with_the_license_warning() -> None:
+    init("demo", "--model", "yolo9s.pt")
+    assert [w.id for w in report().warnings] == [
+        "license_unknown",
+        "model_treated_as_name",
+    ]

@@ -19,6 +19,7 @@ from edgekit.schemas import SCHEMA_DIR
 # The SPEC.md template, as plain data.
 SPEC_TEMPLATE: dict[str, Any] = {
     "model": "models/libreyolo9s.pt",
+    "model_source": "file",
     "model_license": "MIT",
     "imgsz": 640,
     "val_data": "data/val",
@@ -174,7 +175,9 @@ def test_a_list_instead_of_a_mapping_is_a_config_error(tmp_path: Path) -> None:
 
 
 def test_rendered_template_round_trips_and_keeps_the_spec_comments() -> None:
-    cfg = DeployConfig.from_template(model="models/x.pt", model_license="MIT")
+    cfg = DeployConfig.from_template(
+        model="models/x.pt", model_license="MIT", model_source="file"
+    )
     text = render_deploy_yaml(cfg)
     assert parse_deploy_yaml(text) == cfg
     assert "# p99, model only" in text and "# mAP50-95 points" in text
@@ -197,13 +200,17 @@ def test_rendered_template_round_trips_and_keeps_the_spec_comments() -> None:
     ],
 )
 def test_hostile_strings_survive_rendering_unchanged(value: str) -> None:
-    cfg = DeployConfig.from_template(model=value, model_license=value)
+    cfg = DeployConfig.from_template(
+        model=value, model_license=value, model_source="name"
+    )
     back = parse_deploy_yaml(render_deploy_yaml(cfg))
     assert back.model == value and back.model_license == value
 
 
 def test_rendered_numbers_look_like_the_spec_template() -> None:
-    cfg = DeployConfig.from_template(model="m", model_license="MIT")
+    cfg = DeployConfig.from_template(
+        model="m", model_license="MIT", model_source="file"
+    )
     text = render_deploy_yaml(cfg)
     assert "latency_target_ms: 20  #" in text and "max_acc_drop: 1.0  #" in text
     fractional = cfg.model_copy(update={"latency_target_ms": 12.5})
@@ -222,7 +229,9 @@ def test_committed_schema_matches_the_model() -> None:
 
 
 def test_rendered_yaml_validates_against_the_committed_schema() -> None:
-    cfg = DeployConfig.from_template(model="models/x.pt", model_license="MIT")
+    cfg = DeployConfig.from_template(
+        model="models/x.pt", model_license="MIT", model_source="file"
+    )
     instance = yaml.safe_load(render_deploy_yaml(cfg))
     jsonschema.validate(instance, committed_schema())
 
@@ -239,3 +248,28 @@ def test_rendered_yaml_validates_against_the_committed_schema() -> None:
 def test_the_schema_rejects_what_it_can_express(bad: dict[str, Any]) -> None:
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, committed_schema())
+
+
+# --- model_source (approved schema change) --------------------------------------
+
+
+def test_model_source_is_required() -> None:
+    assert "model_source" in reject(without("model_source"))
+
+
+@pytest.mark.parametrize("value", ["maybe", "File", "", None, True])
+def test_model_source_must_be_file_or_name(value: object) -> None:
+    assert "model_source" in reject(changed(model_source=value))
+
+
+@pytest.mark.parametrize("value", ["file", "name"])
+def test_model_source_accepts_file_and_name(value: str) -> None:
+    assert parse(changed(model_source=value)).model_source == value
+
+
+def test_model_source_is_rendered_and_round_trips() -> None:
+    cfg = DeployConfig.from_template(
+        model="libreyolo9s.pt", model_license="MIT", model_source="name"
+    )
+    text = render_deploy_yaml(cfg)
+    assert 'model_source: "name"' in text and parse_deploy_yaml(text) == cfg
