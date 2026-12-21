@@ -15,7 +15,13 @@ from edgekit.checks import HOST_CHECKS, Check
 from edgekit.device import MODEL_PATH, SUPPORTED_DEVICES, UNKNOWN, detect
 from edgekit.exit_codes import ExitCode
 from edgekit.probes import Probes, real_probes
-from edgekit.report import CheckResult, DoctorReport, SystemInfo, utc_now_iso
+from edgekit.report import (
+    CheckResult,
+    DoctorReport,
+    ReportWarning,
+    SystemInfo,
+    utc_now_iso,
+)
 
 DEFAULT_REPORT = Path("reports/doctor.json")
 
@@ -48,6 +54,21 @@ def _write(report: DoctorReport, path: Path) -> None:
     path.write_text(report.to_json() + "\n", encoding="utf-8")
 
 
+def _warnings(system: SystemInfo) -> list[ReportWarning]:
+    """Things worth knowing that do not make the environment fail."""
+    if system.supported and system.jetpack == UNKNOWN:
+        return [
+            ReportWarning(
+                id="jetpack_unmapped",
+                message=(
+                    f"L4T {system.l4t} is not in edgekit's JetPack table, so JetPack is "
+                    "reported as unknown. The device is still supported (Orin, L4T 36)."
+                ),
+            )
+        ]
+    return []
+
+
 def _report(target: str, system: SystemInfo, checks: list[CheckResult]) -> DoctorReport:
     failed = not system.supported or any(c.status == "fail" for c in checks)
     return DoctorReport(
@@ -55,6 +76,7 @@ def _report(target: str, system: SystemInfo, checks: list[CheckResult]) -> Docto
         target=target,
         system=system,
         checks=checks,
+        warnings=_warnings(system),
         result="fail" if failed else "pass",
     )
 
@@ -66,6 +88,8 @@ def _summary(report: DoctorReport, path: Path) -> None:
         typer.echo(f"  [{'pass' if c.status == 'pass' else 'FAIL'}] {c.id}: {c.detail}")
         if c.fix:
             typer.echo(f"         fix: {c.fix}")
+    for w in report.warnings:
+        typer.echo(f"warning: {w.message}", err=True)
     typer.echo(f"result: {report.result}  (report: {path})")
 
 

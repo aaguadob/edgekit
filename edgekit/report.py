@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SystemInfo(BaseModel):
@@ -27,11 +27,17 @@ class CheckResult(BaseModel):
     fix: str | None = None
 
 
+class ReportWarning(BaseModel):
+    id: str
+    message: str
+
+
 class DoctorReport(BaseModel):
     timestamp: str
     target: str
     system: SystemInfo
     checks: list[CheckResult]
+    warnings: list[ReportWarning] = Field(default_factory=list)
     result: Literal["pass", "fail"]
 
     def to_json(self) -> str:
