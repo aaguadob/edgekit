@@ -65,17 +65,19 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
       {"id": "numpy_compat", "status": "pass", "detail": "numpy 1.26"},
       {"id": "trt_engine",   "status": "pass", "detail": "test engine built in 4.1 s"}
     ],
+    "warnings": [],
     "result": "fail"
   }
   
   ```
+- **`warnings`:** a list of `{"id", "message"}`, empty when there are none. A warning never changes the result or the exit code. The only warning today is `jetpack_unmapped`.
 - **Checks it runs:** with `--target host` only `docker_runtime` runs (the base system has no PyTorch, OpenCV or TensorRT by design); the other four run for container targets.
   - `docker_runtime` (base system only): Docker is installed and can start a container with the NVIDIA runtime that sees the GPU. It never pulls the test image (doctor is read-only); if the image is missing, the check fails and its `fix` names the `docker pull` command
   - `torch_cuda`: PyTorch imports and can use the GPU
   - `opencv_cuda`: OpenCV imports and is built with CUDA
   - `numpy_compat`: the NumPy version is compatible with OpenCV and PyTorch
   - `trt_engine`: a tiny test model builds into a TensorRT engine and runs once
-- **Device detection:** model from `/proc/device-tree/model`, L4T version from `/etc/nv_tegra_release`. Unsupported device → exit 2 with the list of supported devices. An Orin on an L4T 36.x version missing from the JetPack table stays supported: `jetpack` is `"unknown"` and doctor prints a warning on screen (the report is unchanged).
+- **Device detection:** model from `/proc/device-tree/model`, L4T version from `/etc/nv_tegra_release`. Unsupported device → exit 2 with the list of supported devices. An Orin on an L4T 36.x version missing from the JetPack table stays supported: `jetpack` is `"unknown"` and doctor adds the warning `jetpack_unmapped` (see `warnings`) and prints it on screen.
 - **Fails when:** any check fails. It never stops at the first failure: it runs every check, so one report shows everything that is wrong.
 - **Checked by:**
   - Unit tests with faked environments (each check gets a passing and a failing case)

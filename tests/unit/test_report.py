@@ -4,7 +4,13 @@ import re
 import pytest
 from pydantic import ValidationError
 
-from edgekit.report import CheckResult, DoctorReport, SystemInfo, utc_now_iso
+from edgekit.report import (
+    CheckResult,
+    DoctorReport,
+    ReportWarning,
+    SystemInfo,
+    utc_now_iso,
+)
 
 SYSTEM = SystemInfo(
     device="Jetson Orin Nano",
@@ -48,7 +54,14 @@ def test_fix_is_omitted_when_empty_and_kept_when_set() -> None:
 
 def test_report_has_exactly_the_spec_keys() -> None:
     data = json.loads(make([]).to_json())
-    assert list(data) == ["timestamp", "target", "system", "checks", "result"]
+    assert list(data) == [
+        "timestamp",
+        "target",
+        "system",
+        "checks",
+        "warnings",
+        "result",
+    ]
     assert list(data["system"]) == [
         "device", "device_family", "supported", "l4t", "jetpack", "cuda", "tensorrt", "python",
     ]  # fmt: skip
@@ -66,3 +79,20 @@ def test_timestamp_has_no_microseconds_and_ends_with_z() -> None:
 def test_unknown_status_is_rejected() -> None:
     with pytest.raises(ValidationError):
         CheckResult(id="x", status="maybe", detail="")  # type: ignore[arg-type]
+
+
+def test_warnings_is_always_present_and_empty_when_there_are_none() -> None:
+    assert json.loads(make([]).to_json())["warnings"] == []
+
+
+def test_warning_has_exactly_id_and_message() -> None:
+    report = make([]).model_copy(
+        update={"warnings": [ReportWarning(id="w", message="m")]}
+    )
+    assert json.loads(report.to_json())["warnings"] == [{"id": "w", "message": "m"}]
+    assert DoctorReport.model_validate_json(report.to_json()) == report
+
+
+def test_warning_without_a_message_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        ReportWarning(id="w")  # type: ignore[call-arg]

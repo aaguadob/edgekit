@@ -37,6 +37,7 @@ def test_healthy_host_exits_0_and_writes_a_passing_report(
     assert code == 0
     report = read(out)
     assert report.result == "pass" and report.target == "host"
+    assert report.warnings == []
     assert [c.id for c in report.checks] == ["docker_runtime"]
     assert report.system.jetpack == "6.2" and report.system.supported
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", report.timestamp)
@@ -53,6 +54,7 @@ def test_failing_check_exits_1_and_prints_the_fix(
     assert code == 1
     report = read(out)
     assert report.result == "fail" and report.checks[0].fix
+    assert report.warnings == []
     assert report.checks[0].fix in text
 
 
@@ -66,6 +68,7 @@ def test_unsupported_device_exits_2_with_the_supported_list(
         assert name in text
     report = read(out)
     assert report.system.supported is False and report.checks == []
+    assert report.warnings == []
     assert report.result == "fail"
 
 
@@ -74,7 +77,7 @@ def test_not_a_jetson_exits_2(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     probes = fx.with_files(fx.healthy(), model=None, tegra=None)
     code, text = invoke(monkeypatch, probes, "--report", str(out))
     assert code == 2 and "not a jetson" in text.lower()
-    assert read(out).system.device == "unknown"
+    assert read(out).system.device == "unknown" and read(out).warnings == []
 
 
 def test_report_path_is_created_and_default_is_reports_doctor_json(
@@ -149,6 +152,7 @@ def test_report_lists_all_failures_from_the_cli(
         "opencv_cuda", "numpy_compat",
     ]  # fmt: skip
     assert len(data["checks"]) == 4
+    assert data["warnings"] == []
 
 
 @pytest.mark.skipif(
@@ -173,12 +177,25 @@ def test_unmapped_l4t_warns_but_stays_supported(
     assert data["system"]["jetpack"] == "unknown" and data["system"]["l4t"] == "36.9.9"
     assert data["system"]["supported"] is True and data["result"] == "pass"
     assert "warning" in text.lower() and "36.9.9" in text and "jetpack" in text.lower()
-    # the warning is on screen only: the report keeps exactly the SPEC keys
-    assert list(data) == ["timestamp", "target", "system", "checks", "result"]
+    # the same warning is in the report, as {"id", "message"}
+    assert [w["id"] for w in data["warnings"]] == ["jetpack_unmapped"]
+    assert set(data["warnings"][0]) == {"id", "message"}
+    assert "36.9.9" in data["warnings"][0]["message"]
+    assert data["warnings"][0]["message"] in text.replace("\n", " ")
+    assert list(data) == [
+        "timestamp",
+        "target",
+        "system",
+        "checks",
+        "warnings",
+        "result",
+    ]
 
 
 def test_known_l4t_prints_no_warning(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    code, text = invoke(monkeypatch, fx.healthy(), "--report", str(tmp_path / "d.json"))
+    out = tmp_path / "d.json"
+    code, text = invoke(monkeypatch, fx.healthy(), "--report", str(out))
     assert code == 0 and "warning" not in text.lower()
+    assert json.loads(out.read_text())["warnings"] == []
