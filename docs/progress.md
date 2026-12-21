@@ -77,6 +77,7 @@ Verified locally: `uv run pytest tests/unit` (127 passed), `ruff check`, `ruff f
 Open points:
 - `model:` in `deploy.yaml` does not record whether it is a file or a LibreYOLO name (no field may be added without asking). `export` must apply the same rule `init` uses: an existing file or a `/` in the text means a file, otherwise a name.
 - A bare `foo.pt` that does not exist locally is recorded as a model name, so a typo in a checkpoint path without a `/` is only caught later, when the container tries to download it.
+- Any `--model` text containing a `/` is treated as a file path. If LibreYOLO accepts Hugging Face-style ids such as `LibreYOLO/LibreYOLO9s`, `init` would reject them with exit 2 (file not found); unconfirmed, so the rule is unchanged. The lowercase `libreyolo9s` spelling used in tests and examples is also unconfirmed (docs use names like `LibreYOLO9s.pt`); `init` records any name, so this only matters later in the container.
 - `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
 - Not verified: that LibreYOLO resolves the recorded names (needs the container); CI on GitHub for this branch (until it is pushed and run).
 
