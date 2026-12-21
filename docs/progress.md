@@ -81,4 +81,28 @@ Open points:
 - `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
 - Not verified: that LibreYOLO resolves the recorded names, including `.pt` ones (needs the container). CI: branch head `c2561ed` run 50788638146 green; merge commit `61633bc` on `main` run 50788717387 green. Task brief moved to `docs/tasks/done/`.
 
-Next: task 03 (likely `env`, which brings `--target container:<image>` for doctor).
+## Task 03: decision logic for deploy and clean
+
+Done on branch `task/03-decision-logic`: `edgekit/decisions/deploy.py` (`decide_deploy`) and `edgekit/decisions/clean.py` (`decide_clean`), both pure (data in, data out), plus the `bench.json` and `eval.json` report models (`BenchReport`, `EvalReport` in `edgekit/report.py`) and their schemas in `edgekit/schemas/`.
+
+Decisions (agreed in the plan):
+- bench and eval reports carry the doctor/init envelope (`timestamp`, `warnings`, `result`). A failed engine has `status: failed` and an `error` and no measurements; deploy treats it as a missing measurement and repeats the error.
+- An `ok` bench engine has `power_mode` and `runs`: at most one run per clocks condition (`locked`, `default`), each with `model_only`, `end_to_end`, `throttled` and `temperature_c`.
+- `deploy.yaml` gained `production_clocks: locked | default` (optional, default `locked`). Deploy and clean judge each engine by its production-clocks run only; no such run is a missing measurement. This replaces the earlier idea of a `clocks_locked` group-key field.
+- A throttled production run fails in deploy ("measurement invalid: thermal throttling") and is kept and never compared in clean.
+- `latency_margin` is a fraction of the slower engine's p99; `acc_margin` is in mAP50-95 points; a difference exactly at a margin is not "clearly better".
+- The clean group key includes the class list, as SPEC says (the task brief listed only the validation hash).
+- Deploy tie-break (added to SPEC): equal p99, then higher mAP50-95, then engine **path** in alphabetical order. The brief says "file name"; I used the path because file names can repeat across folders.
+- A deletion names a dominator that is itself kept (fastest, then most accurate, then path), so every deletion points at an engine that stays.
+- `decide_clean` takes an optional `dominates_fn` only so a test can show the property checker fails on a wrong rule.
+
+Verified locally: `ruff check`, `ruff format --check`, `mypy edgekit` strict, 238 unit tests with and without `CI=1` (hypothesis profile), schemas regenerate with no diff. The property tests were also run against seven deliberate mutations of the real code (not committed); each turned a property red. One early version of the generator rarely produced engines in the same group, so a mutation went unnoticed; it now draws from a few shared groups.
+
+Open points:
+- `clean` needs device, TensorRT version, validation-data hash and class list for every engine, but the bench and eval reports (as specified) carry none of them. The `clean` command must collect them from the export and eval context; neither is recorded yet.
+- How `bench` decides that a run was thermally throttled is not specified; it is built with the `bench` command. SPEC only says the run is marked `throttled` and is then invalid.
+- Locking clocks from the base system with an explicit `--lock-clocks` flag, always restoring them, is built with the `bench` command (SPEC records the rule).
+- `DeployDecision` and `CleanVerdict` are internal dataclasses; the `deploy.json` and `clean.json` report schemas come with the commands.
+- Commit `085ac5b` (the task brief with link fixes) carries a `Claude Opus 5.5` trailer because it was made in the session turn that planned the task; the later commits name Sonnet 5.5.
+
+Next: task 04 (not yet read).
