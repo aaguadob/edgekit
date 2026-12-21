@@ -33,7 +33,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 | `export` | container                | Turn a PyTorch checkpoint into TensorRT engines (via ONNX; INT8 via explicit quantization)                             |
 | `bench`  | container                | Measure latency of each engine (model-only and end-to-end); no accuracy                                                |
 | `eval`   | container                | Measure accuracy (mAP) of each engine against the original model                                                       |
-| `deploy` | starts the container     | Run the chain, choose the fastest engine within the accuracy and latency limits, or refuse and explain                 |
+| `deploy` | starts the container     | Run the chain, choose the most accurate engine that meets the latency target, or refuse and explain                    |
 | `clean`  | base system              | Report, and with `--apply` delete, engines beaten on both speed and accuracy, and unused Docker items the tool created |
 
 
@@ -154,8 +154,8 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   production_clocks: locked    # clocks condition deploy and clean judge engines by: locked | default
   clean:
     fixed: [imgsz]             # fields that must match for engines to be compared
-    latency_margin: 0.05       # 5%: smaller latency differences count as noise
-    acc_margin: 0.2            # mAP50-95 points: smaller differences count as noise
+    latency_margin: 0.05       # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise
+    acc_margin: 0.2            # mAP50-95 points: deploy and clean treat smaller differences as noise
   
   ```
 - **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
@@ -216,19 +216,19 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 
 ### deploy
 
-- **Purpose:** pick the fastest engine that meets both constraints, or refuse and explain.
+- **Purpose:** pick the most accurate engine that meets the latency target within the allowed accuracy drop, or refuse and explain.
 - **Method:** runs `doctor` (stops if it fails) → `export` → `bench` → `eval`, then decides:
-  - Candidates = engines with accuracy drop ≤ `max_acc_drop`
-  - Among them, keep those with p99 model-only latency ≤ `latency_target_ms`
-  - Choose the fastest; if none qualifies, refuse
-  - Tie-break, so the result is always the same: equal p99 → higher mAP50-95 → engine path in alphabetical order (the path, not the bare file name, because file names can repeat across folders)
+  - Passing engines = accuracy drop ≤ `max_acc_drop` and production-condition p99 model-only latency ≤ `latency_target_ms × (1 − latency_margin)`. `latency_margin` is the value in the `clean:` section of `deploy.yaml`: it is the safety margin on the target here, and the noise margin in `clean`
+  - Let M be the best mAP50-95 among passing engines. Engines with `M − mAP ≤ acc_margin` (also from the `clean:` section) count as equally accurate, because smaller differences are noise. Choose the one with the lowest p99; if none passes, refuse
+  - Tie-break, so the result is always the same: equal p99 → engine path in alphabetical order (the path, not the bare file name, because file names can repeat across folders). Engines that are not equally accurate are never decided by this: the more accurate one wins even if it is slower
   - Latency is read from the `bench` run whose clocks condition equals `production_clocks` in `deploy.yaml`. An engine with no such run, no `eval` result, or a failed `bench` or `eval` fails as a missing measurement (the reason says which and carries the error). A run marked `throttled` fails with "measurement invalid: thermal throttling"
   - Every engine gets a status and every reason it failed, so a refusal explains itself. The rule is the pure function `decide_deploy` in `edgekit/decisions/deploy.py`
 - **Input:** `--config deploy.yaml`
 - **Output:** `reports/deploy.json` (every candidate with its latency, accuracy drop and pass/fail reason), the chosen engine copied to `deploy/`, and a human-readable summary.
 - **Exit codes:** 0 = an engine was chosen · 1 = refused: no engine meets both constraints (the report says why for each) · 2 = could not run
 - **Checked by:**
-  - Unit tests of the decision rule with synthetic reports: all fail, exactly one passes, a tie, accuracy passes but latency fails, a throttled engine, a target that passes with locked clocks but fails at default clocks, a missing production-clocks run
+  - Unit tests of the decision rule with synthetic reports: all fail, exactly one passes, a tie, accuracy passes but latency fails, a throttled engine, a p99 of 19.8 ms against a 20 ms target with a 5% margin fails, of two passing engines the more accurate one wins even if slower, with mAP within `acc_margin` the faster one wins, a target that passes with locked clocks but fails at default clocks, a missing production-clocks run
+  - Property test: no passing engine has mAP clearly higher than the chosen one beyond `acc_margin`
   - Hardware test: end-to-end on a LibreYOLO YOLOv9 model
 
 ### clean

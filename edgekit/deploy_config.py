@@ -171,6 +171,6 @@ def render_deploy_yaml(cfg: DeployConfig) -> str:
         f"production_clocks: {_j(cfg.production_clocks)}  # clocks condition deploy and clean judge engines by: locked | default\n"
         "clean:\n"
         f"  fixed: {_j(c.fixed)}  # fields that must match for engines to be compared\n"
-        f"  latency_margin: {_j(c.latency_margin)}  # 5%: smaller latency differences count as noise\n"
-        f"  acc_margin: {_j(c.acc_margin)}  # mAP50-95 points: smaller differences count as noise\n"
+        f"  latency_margin: {_j(c.latency_margin)}  # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise\n"
+        f"  acc_margin: {_j(c.acc_margin)}  # mAP50-95 points: deploy and clean treat smaller differences as noise\n"
     )

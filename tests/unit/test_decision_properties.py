@@ -8,7 +8,6 @@ import pytest
 from hypothesis import Phase, given, settings
 from hypothesis import strategies as st
 from measure_fixtures import (
-    REFERENCE_MAP,
     bench_engine,
     bench_failed,
     bench_of,
@@ -189,6 +188,10 @@ def deploy_inputs(draw: st.DrawFn) -> tuple[Any, list[BenchEngine], list[EvalEng
         latency_target_ms=draw(st.sampled_from([8.0, 10.0, 15.0, 25.0])),
         max_acc_drop=draw(st.sampled_from([0.5, 1.0, 2.0])),
         production_clocks=draw(CLOCKS),
+        clean=CleanConfig(
+            latency_margin=draw(st.sampled_from([0.0, 0.05, 0.2])),
+            acc_margin=draw(st.sampled_from([0.0, 0.2, 1.0])),
+        ),
     )
     paths = [f"engines/e{i}.engine" for i in range(draw(st.integers(0, 7)))]
     bench: list[BenchEngine] = []
@@ -218,8 +221,10 @@ def deploy_inputs(draw: st.DrawFn) -> tuple[Any, list[BenchEngine], list[EvalEng
 def qualifying(
     cfg: Any, bench: list[BenchEngine], evals: list[EvalEngine]
 ) -> dict[str, tuple[float, float]]:
-    """Engines meeting both limits, computed straight from the reports."""
+    """Engines that meet both limits, computed straight from the reports:
+    drop <= max_acc_drop and production p99 <= target * (1 - latency_margin)."""
     ev = {e.engine: e for e in evals}
+    limit = cfg.latency_target_ms * (1 - cfg.clean.latency_margin)
     out = {}
     for b in bench:
         e = ev.get(b.engine)
@@ -229,26 +234,33 @@ def qualifying(
         run = next((r for r in b.runs or [] if r.clocks == cfg.production_clocks), None)
         if run is None or run.throttled:
             continue
-        if run.model_only.p99 <= cfg.latency_target_ms and e.drop <= cfg.max_acc_drop:
+        if run.model_only.p99 <= limit and e.drop <= cfg.max_acc_drop:
             out[b.engine] = (run.model_only.p99, e.map.map50_95)
     return out
 
 
 @given(deploy_inputs())
-def test_a_chosen_engine_meets_both_limits_and_nothing_qualifying_is_faster(
+def test_no_passing_engine_is_clearly_more_accurate_than_the_chosen_one(
     inputs: tuple[Any, list[BenchEngine], list[EvalEngine]],
 ) -> None:
     cfg, bench, evals = inputs
     decision = decide_deploy(cfg, bench_of(*bench), eval_of(*evals))
-    ok = qualifying(cfg, bench, evals)
-    if not ok:
+    passing = qualifying(cfg, bench, evals)
+    if not passing:
         assert decision.chosen is None
         return
-    assert decision.chosen in ok, "chosen engine does not meet both limits"
-    p99, mp = ok[decision.chosen]
-    for path, (other_p99, other_map) in ok.items():
-        assert (other_p99, -other_map, path) >= (p99, -mp, decision.chosen)
-    assert REFERENCE_MAP - mp <= cfg.max_acc_drop + 1e-9  # a negative drop is fine
+    assert decision.chosen in passing, "chosen engine does not meet both limits"
+    p99, mp = passing[decision.chosen]
+    # property 5: no passing engine has mAP clearly higher, beyond acc_margin
+    for path, (_, other_map) in passing.items():
+        assert not other_map - mp > cfg.clean.acc_margin, (
+            f"{path} is clearly more accurate"
+        )
+    # and among the equally accurate ones the chosen engine has the lowest p99, then path
+    best = max(m for _, m in passing.values())
+    for path, (other_p99, other_map) in passing.items():
+        if best - other_map <= cfg.clean.acc_margin:
+            assert (other_p99, path) >= (p99, decision.chosen)
 
 
 @given(deploy_inputs(), st.randoms(use_true_random=False))

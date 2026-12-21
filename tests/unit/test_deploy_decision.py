@@ -11,8 +11,10 @@ from measure_fixtures import (
 )
 
 from edgekit.decisions.deploy import decide_deploy
+from edgekit.deploy_config import CleanConfig
 
-# defaults from the template: latency_target_ms 20, max_acc_drop 1.0, production "locked"
+# defaults from the template: latency_target_ms 20, max_acc_drop 1.0, production "locked",
+# clean.latency_margin 0.05 (so an engine needs p99 <= 19 ms), clean.acc_margin 0.2
 
 
 def test_all_engines_fail_so_deploy_refuses_and_explains_each() -> None:
@@ -36,14 +38,72 @@ def test_exactly_one_engine_passes_and_is_chosen() -> None:
     assert {v.engine: v.status for v in d.engines} == {"a": "fail", "b": "chosen"}
 
 
-def test_the_fastest_passing_engine_wins() -> None:
+def test_of_two_passing_engines_the_more_accurate_one_wins_even_if_slower() -> None:
     d = decide_deploy(
         config(),
-        bench_of(bench_engine("a", locked=12), bench_engine("b", locked=9)),
-        eval_of(eval_engine("a", 40), eval_engine("b", 39.5)),
+        bench_of(bench_engine("fast", locked=9), bench_engine("accurate", locked=18)),
+        eval_of(eval_engine("fast", 39.5), eval_engine("accurate", 40.0)),
     )
-    assert d.chosen == "b"
-    assert {v.engine: v.status for v in d.engines} == {"a": "pass", "b": "chosen"}
+    assert d.chosen == "accurate"
+    assert {v.engine: v.status for v in d.engines} == {
+        "fast": "pass",
+        "accurate": "chosen",
+    }
+
+
+def test_with_map_within_acc_margin_the_faster_engine_wins() -> None:
+    # 39.9 is within acc_margin (0.2) of the best (40.0), so speed decides
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("fast", locked=9), bench_engine("accurate", locked=18)),
+        eval_of(eval_engine("fast", 39.9), eval_engine("accurate", 40.0)),
+    )
+    assert d.chosen == "fast"
+
+
+def test_acc_margin_boundary_is_inclusive_and_candidates_are_measured_from_the_best() -> (
+    None
+):
+    cfg = config(clean=CleanConfig(acc_margin=0.5))
+    bench = bench_of(
+        bench_engine("a", locked=9),
+        bench_engine("b", locked=10),
+        bench_engine("c", locked=18),
+    )
+    # best 41.0; a is exactly 0.5 below (a candidate), b is 0.6 below (not)
+    ev = eval_of(eval_engine("a", 40.5), eval_engine("b", 40.4), eval_engine("c", 41.0))
+    assert decide_deploy(cfg, bench, ev).chosen == "a"
+
+
+def test_a_p99_of_19_8_ms_fails_a_20_ms_target_with_a_5_percent_margin() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=19.8)),
+        eval_of(eval_engine("a", 40)),
+    )
+    (v,) = d.engines
+    assert d.chosen is None and v.status == "fail"
+    assert len(v.reasons) == 1 and "19.8" in v.reasons[0] and "19" in v.reasons[0]
+
+
+def test_the_latency_limit_is_target_times_one_minus_latency_margin() -> None:
+    cfg = config(
+        latency_target_ms=20, clean=CleanConfig(latency_margin=0.25)
+    )  # limit 15
+    ev = eval_of(eval_engine("a", 40), eval_engine("b", 40))
+    ok = decide_deploy(
+        cfg,
+        bench_of(bench_engine("a", locked=15.0), bench_engine("b", locked=15.1)),
+        ev,
+    )
+    assert ok.chosen == "a"  # exactly at the limit passes
+    assert next(v for v in ok.engines if v.engine == "b").status == "fail"
+    zero = decide_deploy(
+        config(clean=CleanConfig(latency_margin=0)),
+        bench_of(bench_engine("a", locked=20.0)),
+        eval_of(eval_engine("a", 40)),
+    )
+    assert zero.chosen == "a"  # no margin: the old rule
 
 
 def test_a_p99_tie_goes_to_the_higher_map() -> None:
@@ -93,10 +153,10 @@ def test_both_limits_failing_gives_two_reasons() -> None:
     assert len(d.engines[0].reasons) == 2
 
 
-def test_a_value_exactly_at_a_limit_passes() -> None:
+def test_an_accuracy_drop_exactly_at_max_acc_drop_passes() -> None:
     d = decide_deploy(
-        config(latency_target_ms=20, max_acc_drop=1.0),
-        bench_of(bench_engine("a", locked=20)),
+        config(max_acc_drop=1.0),
+        bench_of(bench_engine("a", locked=10)),
         eval_of(eval_engine("a", 39.0)),
     )
     assert d.chosen == "a"

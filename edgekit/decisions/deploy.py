@@ -2,6 +2,11 @@
 
 Pure: it reads a DeployConfig and the bench and eval reports and returns a decision.
 Every engine gets a status and every reason it failed, so a refusal can explain itself.
+
+Objective: among engines that meet the limits, the most accurate one; engines within
+`clean.acc_margin` mAP50-95 points of the best count as equally accurate and the lowest
+p99 decides among them, then the engine path. The latency limit keeps a safety margin:
+p99 <= latency_target_ms * (1 - clean.latency_margin).
 """
 
 from __future__ import annotations
@@ -29,6 +34,11 @@ class EngineVerdict:
 class DeployDecision:
     chosen: str | None  # None = refused
     engines: list[EngineVerdict]  # sorted by engine path
+
+
+def latency_limit(config: DeployConfig) -> float:
+    """The p99 an engine must not exceed: the target minus its safety margin."""
+    return config.latency_target_ms * (1 - config.clean.latency_margin)
 
 
 def _production_run(engine: BenchEngine, clocks: str) -> BenchRun | None:
@@ -67,14 +77,12 @@ def _judge(
         reasons.append(
             f"accuracy drop {drop:g} points is above max_acc_drop {config.max_acc_drop:g}"
         )
-    if (
-        p99 is not None
-        and run is not None
-        and not run.throttled
-        and p99 > config.latency_target_ms
-    ):
+    limit = latency_limit(config)
+    if run is not None and not run.throttled and p99 is not None and p99 > limit:
         reasons.append(
-            f"p99 latency {p99:g} ms is above latency_target_ms {config.latency_target_ms:g}"
+            f"p99 latency {p99:g} ms is above the limit {limit:g} ms "
+            f"(latency_target_ms {config.latency_target_ms:g} x (1 - latency_margin "
+            f"{config.clean.latency_margin:g}))"
         )
     return EngineVerdict(
         engine=path,
@@ -98,8 +106,14 @@ def decide_deploy(
     passing = [v for v in verdicts if v.status == "pass"]
     if not passing:
         return DeployDecision(chosen=None, engines=verdicts)
-    # fastest p99, then higher mAP50-95, then engine path (verdicts are path-sorted)
-    best = min(passing, key=lambda v: (v.p99_ms or 0.0, -(v.map50_95 or 0.0), v.engine))
+    # the most accurate engine; those within acc_margin of it are equally accurate, and
+    # among them the lowest p99, then the engine path
+    top = max(v.map50_95 or 0.0 for v in passing)
+    # same form as clean's "clearly better": top - map > acc_margin
+    equally_accurate = [
+        v for v in passing if top - (v.map50_95 or 0.0) <= config.clean.acc_margin
+    ]
+    best = min(equally_accurate, key=lambda v: (v.p99_ms or 0.0, v.engine))
     return DeployDecision(
         chosen=best.engine,
         engines=[replace(v, status="chosen") if v is best else v for v in verdicts],
