@@ -56,3 +56,29 @@ Commit `e484e7c` ("doctor: report models and device detection") was written by b
 - An Orin on an L4T 36.x version missing from the JetPack table stays supported with `jetpack: "unknown"`, exit 0, and the warning `jetpack_unmapped` in the report and on screen.
 - One test edit, approved with the schema change: the report key-list test expects `warnings`.
 - CI on GitHub passed on the branch (head 8c9fc86) before merging with `--no-ff`.
+
+## 2026-12-21: task 02, init (branch `task/02-init`)
+
+Done:
+- `edgekit init <name> --model <path|name> [--license <id>] [--force]` creates `deploy.yaml`, `models/`, `data/val/`, `data/calib/`, `engines/`, `reports/`, each leaf folder with a one-line README, plus `reports/init.json`.
+- `DeployConfig` (`edgekit/deploy_config.py`) is the single definition of `deploy.yaml`; `load_deploy_config` is what the later commands should use. Errors name the field and the rule. JSON Schema exported to `edgekit/schemas/deploy.json` with `python -m edgekit.schemas`; a test fails if the committed file drifts from the model. `DeployConfig` is the authority, the schema its looser view.
+- New dependency `pyyaml` (runtime; dev: `types-pyyaml`, `jsonschema`, `types-jsonschema`).
+
+Decisions (see the task 02 plan):
+- `--force` rewrites only what `init` writes and never deletes other files.
+- The report is `<name>/reports/init.json`, written only when the project is created.
+- All `deploy.yaml` fields are required except `clean`; unknown keys are rejected.
+- `--model` is a local file when it exists or contains a `/`; otherwise it is a LibreYOLO model name. LibreYOLO names can end in `.pt` and are downloaded by name, so a suffix rule would misclassify them.
+- Approved schema change (after the first review): `deploy.yaml` and `DeployConfig` gain a required `model_source` (`file` or `name`), so `export` reads it instead of re-deriving it from `model`. New `--model-source file|name` flag overrides the rule; warning `model_treated_as_name` for a missing `.pt` file recorded as a name. The existing test fixtures gained the new required field; no assertion was changed.
+- Every user value is written to YAML through JSON quoting, so `NO`, `null`, `123` and `a: b # c` stay strings.
+- One approved test edit: `test_cli.py` no longer expects `init` to be a stub.
+
+Verified locally: `uv run pytest tests/unit` (147 passed), `ruff check`, `ruff format --check`, `mypy` strict, schema regenerates with no diff, and a real `edgekit init` run in a scratch folder (exit 0, existing folder exit 1, missing checkpoint exit 2).
+
+Open points:
+- A bare `foo.pt` that does not exist locally is recorded as a model name; `init` now warns (`model_treated_as_name`) and `--model-source file` makes it exit 2. A typo in a name that does not end in `.pt` is still only caught later, in the container.
+- Any `--model` text containing a `/` is treated as a file path unless `--model-source name` is given (needed for Hugging Face-style ids such as `LibreYOLO/LibreYOLO9s`, if LibreYOLO accepts them; unconfirmed). The lowercase `libreyolo9s` spelling used in tests and examples is also unconfirmed (docs use names like `LibreYOLO9s.pt`); `init` records any name, so this only matters later in the container.
+- `created` in the report lists everything `init` wrote, including files it rewrote under `--force`.
+- Not verified: that LibreYOLO resolves the recorded names, including `.pt` ones (needs the container). CI for this branch: run 50788362717 on `b6caba8` was green; the final head is checked below.
+
+Next: task 03 (likely `env`, which brings `--target container:<image>` for doctor).

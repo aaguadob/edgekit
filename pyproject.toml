@@ -9,6 +9,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "typer>=0.12",
     "pydantic>=2",
+    "pyyaml>=6.0.5",
 ]
 
 [project.scripts]
@@ -19,6 +20,9 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
     "mypy>=1.11",
+    "types-pyyaml>=6.0.12.20261220",
+    "jsonschema>=4.26.0",
+    "types-jsonschema>=4.26.0.20261220",
 ]
 
 [build-system]

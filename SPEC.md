@@ -121,7 +121,12 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 ### init
 
 - **Purpose:** create the folder for one model deployment.
-- **Input:** `<name>`, `--model <path to a checkpoint or a LibreYOLO model name>`, `--force` (overwrite an existing folder)
+- **Input:** `<name>`, `--model <path to a checkpoint or a LibreYOLO model name>`, `--model-source file|name`, `--license <id>` (license of the weights), `--force`
+  - `--model` is a local checkpoint when that file exists or the text contains a `/`; it is copied into `models/` and `deploy.yaml` points at the copy. Anything else is a LibreYOLO model name, recorded as is: `init` runs on the base system, so it never downloads a model, never imports LibreYOLO and never uses the network (the download happens later, inside the container). A name may end in `.pt`.
+  - `--model-source file|name` overrides that rule: `file` requires the checkpoint to exist (exit 2 otherwise), `name` records the text as a name even if a file or a `/` is there (for example a hub-style id). The result is written to `deploy.yaml` as `model_source`.
+  - If `--model` ends in `.pt`, no such file exists and the rule recorded it as a name, the report and the screen carry the warning `model_treated_as_name` (a mistyped path would otherwise only fail later, in the container).
+  - Without `--license`, `model_license` is `UNKNOWN` and the report carries the warning `license_unknown` (`export` refuses `UNKNOWN`).
+  - `--force` rewrites only what `init` writes (`deploy.yaml`, the folder READMEs, `reports/init.json`, the copied checkpoint). It never deletes anything else, so data, engines and reports in the folder survive.
 - **Output:** 
   ```
   <name>/
@@ -137,6 +142,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   `deploy.yaml` template:
   ```yaml
   model: models/<libreyolo9 checkpoint>.pt
+  model_source: file              # file: a checkpoint in this folder; name: a LibreYOLO model name
   model_license: MIT              # license of these weights, checked by export
   imgsz: 640
   val_data: data/val
@@ -151,8 +157,14 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
     acc_margin: 0.2            # mAP50-95 points: smaller differences count as noise
   
   ```
-- **Exit codes:** 0 = created · 1 = folder exists (use `--force`) · 2 = could not run
-- **Checked by:** unit test creates a project and validates `deploy.yaml` against `schemas/deploy.json`
+- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `clean`, which falls back to the template values; unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both margins ≥ 0, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
+- **Report:** `<name>/reports/init.json`, written only when the project is created: `timestamp`, `project`, `model` (`{source: "file" | "name", value}`), `created` (every path `init` wrote, relative to the project), `warnings` (`{id, message}` as in `doctor`), `result`.
+- **Exit codes:** 0 = created · 1 = folder exists (use `--force`) · 2 = could not run (missing or non-file checkpoint, empty name, name is an existing file, invalid value). Invalid input (exit 1 or 2) creates and changes nothing; a write failure partway through (disk full, permissions) also exits 2 but may leave a partial folder.
+- **Checked by:**
+  - Unit tests: every folder and README is created; `deploy.yaml` validates against `edgekit/schemas/deploy.json`; existing folder → exit 1, `--force` rewrites and keeps other files; missing checkpoint → exit 2 with nothing created
+  - Unit tests: a model name is recorded with no network call and no LibreYOLO import attempt; no `--license` → `UNKNOWN` plus a warning; YAML-hostile values (`NO`, `null`, `a: b # c`) stay strings
+  - Unit tests: `DeployConfig` rejects a missing field, a negative latency and an unknown precision with a message naming the field
+  - Unit tests: `--model-source` overrides the rule both ways and an invalid value exits 2; `model_treated_as_name` appears for a missing `.pt` file and not for a real file or a name that does not end in `.pt`
 
 ### export
 
