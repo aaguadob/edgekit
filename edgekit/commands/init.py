@@ -127,15 +127,14 @@ def run(
             )
         )
 
-    if model_source is None and source is None and model.endswith(".pt"):
+    if source is None and model.endswith(".pt") and not Path(model).is_file():
         warnings.append(
             ReportWarning(
                 id="model_treated_as_name",
                 message=(
                     f"{model} ends in .pt but there is no file with that name, so it is "
                     "recorded as a LibreYOLO model name (downloaded later, in the container). "
-                    "If it is a checkpoint, check the path or pass --model-source file; "
-                    "pass --model-source name to silence this."
+                    "If it is a checkpoint, check the path or pass --model-source file."
                 ),
             )
         )

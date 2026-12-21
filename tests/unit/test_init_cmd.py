@@ -297,16 +297,18 @@ def test_pt_name_without_a_file_warns_in_report_and_on_screen() -> None:
     assert "no file" in text
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["--model", "libreyolo9s"],  # not a .pt text
-        ["--model", "yolo9s.pt", "--model-source", "name"],  # the user chose
-    ],
-)
-def test_no_model_treated_as_name_warning_otherwise(args: list[str]) -> None:
-    code, text = init("demo", *args, "--license", "MIT")
+def test_no_model_treated_as_name_warning_for_a_name_without_pt() -> None:
+    code, text = init("demo", "--model", "libreyolo9s", "--license", "MIT")
     assert code == 0 and report().warnings == [] and "no file" not in text
+
+
+def test_the_warning_also_applies_when_model_source_name_is_given() -> None:
+    # All three conditions hold (.pt, no such file, recorded as a name).
+    code, _ = init(
+        "demo", "--model", "yolo9s.pt", "--model-source", "name", "--license", "MIT"
+    )
+    assert code == 0
+    assert [w.id for w in report().warnings] == ["model_treated_as_name"]
 
 
 def test_no_model_treated_as_name_warning_for_a_real_checkpoint(in_tmp: Path) -> None:
