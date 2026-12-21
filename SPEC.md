@@ -221,11 +221,14 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   - Candidates = engines with accuracy drop ≤ `max_acc_drop`
   - Among them, keep those with p99 model-only latency ≤ `latency_target_ms`
   - Choose the fastest; if none qualifies, refuse
+  - Tie-break, so the result is always the same: equal p99 → higher mAP50-95 → engine path in alphabetical order (the path, not the bare file name, because file names can repeat across folders)
+  - Latency is read from the `bench` run whose clocks condition equals `production_clocks` in `deploy.yaml`. An engine with no such run, no `eval` result, or a failed `bench` or `eval` fails as a missing measurement (the reason says which and carries the error). A run marked `throttled` fails with "measurement invalid: thermal throttling"
+  - Every engine gets a status and every reason it failed, so a refusal explains itself. The rule is the pure function `decide_deploy` in `edgekit/decisions/deploy.py`
 - **Input:** `--config deploy.yaml`
 - **Output:** `reports/deploy.json` (every candidate with its latency, accuracy drop and pass/fail reason), the chosen engine copied to `deploy/`, and a human-readable summary.
 - **Exit codes:** 0 = an engine was chosen · 1 = refused: no engine meets both constraints (the report says why for each) · 2 = could not run
 - **Checked by:**
-  - Unit tests of the decision rule with synthetic reports: all fail, exactly one passes, a tie, accuracy passes but latency fails
+  - Unit tests of the decision rule with synthetic reports: all fail, exactly one passes, a tie, accuracy passes but latency fails, a throttled engine, a target that passes with locked clocks but fails at default clocks, a missing production-clocks run
   - Hardware test: end-to-end on a LibreYOLO YOLOv9 model
 
 ### clean

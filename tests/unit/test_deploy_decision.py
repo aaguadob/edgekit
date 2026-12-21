@@ -1,0 +1,191 @@
+"""decide_deploy: the pure rule from SPEC.md, section "deploy"."""
+
+from measure_fixtures import (
+    bench_engine,
+    bench_failed,
+    bench_of,
+    config,
+    eval_engine,
+    eval_failed,
+    eval_of,
+)
+
+from edgekit.decisions.deploy import decide_deploy
+
+# defaults from the template: latency_target_ms 20, max_acc_drop 1.0, production "locked"
+
+
+def test_all_engines_fail_so_deploy_refuses_and_explains_each() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=25), bench_engine("b", locked=30)),
+        eval_of(eval_engine("a", 40), eval_engine("b", 38)),
+    )
+    assert d.chosen is None
+    assert [v.status for v in d.engines] == ["fail", "fail"]
+    assert all(v.reasons for v in d.engines)
+
+
+def test_exactly_one_engine_passes_and_is_chosen() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=25), bench_engine("b", locked=12)),
+        eval_of(eval_engine("a", 40), eval_engine("b", 39.5)),
+    )
+    assert d.chosen == "b"
+    assert {v.engine: v.status for v in d.engines} == {"a": "fail", "b": "chosen"}
+
+
+def test_the_fastest_passing_engine_wins() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=12), bench_engine("b", locked=9)),
+        eval_of(eval_engine("a", 40), eval_engine("b", 39.5)),
+    )
+    assert d.chosen == "b"
+    assert {v.engine: v.status for v in d.engines} == {"a": "pass", "b": "chosen"}
+
+
+def test_a_p99_tie_goes_to_the_higher_map() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=10), bench_engine("b", locked=10)),
+        eval_of(eval_engine("a", 39.5), eval_engine("b", 40.0)),
+    )
+    assert d.chosen == "b"
+
+
+def test_a_full_tie_goes_to_the_engine_path_in_alphabetical_order() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(
+            bench_engine("engines/z.engine", locked=10),
+            bench_engine("engines/a.engine", locked=10),
+        ),
+        eval_of(
+            eval_engine("engines/z.engine", 40), eval_engine("engines/a.engine", 40)
+        ),
+    )
+    assert d.chosen == "engines/a.engine"
+
+
+def test_accuracy_passes_but_latency_fails() -> None:
+    d = decide_deploy(
+        config(), bench_of(bench_engine("a", locked=25)), eval_of(eval_engine("a", 40))
+    )
+    (v,) = d.engines
+    assert d.chosen is None and v.status == "fail"
+    assert len(v.reasons) == 1 and "latency" in v.reasons[0] and "25" in v.reasons[0]
+
+
+def test_latency_passes_but_accuracy_fails() -> None:
+    d = decide_deploy(
+        config(), bench_of(bench_engine("a", locked=10)), eval_of(eval_engine("a", 38))
+    )
+    (v,) = d.engines
+    assert d.chosen is None and len(v.reasons) == 1 and "accuracy" in v.reasons[0]
+
+
+def test_both_limits_failing_gives_two_reasons() -> None:
+    d = decide_deploy(
+        config(), bench_of(bench_engine("a", locked=25)), eval_of(eval_engine("a", 38))
+    )
+    assert len(d.engines[0].reasons) == 2
+
+
+def test_a_value_exactly_at_a_limit_passes() -> None:
+    d = decide_deploy(
+        config(latency_target_ms=20, max_acc_drop=1.0),
+        bench_of(bench_engine("a", locked=20)),
+        eval_of(eval_engine("a", 39.0)),
+    )
+    assert d.chosen == "a"
+
+
+def test_an_engine_missing_from_eval_is_a_missing_measurement() -> None:
+    d = decide_deploy(config(), bench_of(bench_engine("a", locked=10)), eval_of())
+    (v,) = d.engines
+    assert (
+        d.chosen is None
+        and "missing measurement" in v.reasons[0]
+        and "eval" in v.reasons[0]
+    )
+
+
+def test_an_engine_missing_from_bench_is_a_missing_measurement() -> None:
+    d = decide_deploy(config(), bench_of(), eval_of(eval_engine("a", 40)))
+    assert d.chosen is None and "bench" in d.engines[0].reasons[0]
+
+
+def test_a_failed_bench_engine_carries_its_error() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_failed("a", "CUDA out of memory")),
+        eval_of(eval_engine("a", 40)),
+    )
+    assert d.chosen is None and any(
+        "CUDA out of memory" in r for r in d.engines[0].reasons
+    )
+
+
+def test_a_failed_eval_engine_carries_its_error() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("a", locked=10)),
+        eval_of(eval_failed("a", "NaN boxes")),
+    )
+    assert any("NaN boxes" in r for r in d.engines[0].reasons)
+
+
+def test_a_throttled_engine_fails_even_if_it_would_be_fastest() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(
+            bench_engine("fast", locked=5, throttled=("locked",)),
+            bench_engine("slow", locked=15),
+        ),
+        eval_of(eval_engine("fast", 40), eval_engine("slow", 40)),
+    )
+    assert d.chosen == "slow"
+    fast = next(v for v in d.engines if v.engine == "fast")
+    assert fast.status == "fail"
+    assert fast.reasons == ["measurement invalid: thermal throttling"]
+
+
+def test_a_target_that_passes_locked_but_fails_at_default_clocks() -> None:
+    bench = bench_of(bench_engine("a", locked=15, default=25))
+    ev = eval_of(eval_engine("a", 40))
+    assert decide_deploy(config(production_clocks="locked"), bench, ev).chosen == "a"
+    refused = decide_deploy(config(production_clocks="default"), bench, ev)
+    assert refused.chosen is None and "25" in refused.engines[0].reasons[0]
+
+
+def test_a_missing_production_clocks_run_is_a_missing_measurement() -> None:
+    bench = bench_of(bench_engine("a", default=10))
+    d = decide_deploy(
+        config(production_clocks="locked"), bench, eval_of(eval_engine("a", 40))
+    )
+    assert d.chosen is None
+    assert d.engines[0].reasons == ["missing measurement: no locked-clocks bench run"]
+
+
+def test_only_the_production_run_throttling_matters() -> None:
+    bench = bench_of(bench_engine("a", locked=10, default=12, throttled=("default",)))
+    d = decide_deploy(
+        config(production_clocks="locked"), bench, eval_of(eval_engine("a", 40))
+    )
+    assert d.chosen == "a"
+
+
+def test_no_engines_at_all_refuses() -> None:
+    d = decide_deploy(config(), bench_of(), eval_of())
+    assert d.chosen is None and d.engines == []
+
+
+def test_engines_are_listed_sorted_by_path() -> None:
+    d = decide_deploy(
+        config(),
+        bench_of(bench_engine("b", locked=10), bench_engine("a", locked=10)),
+        eval_of(eval_engine("b", 40), eval_engine("a", 40)),
+    )
+    assert [v.engine for v in d.engines] == ["a", "b"]
