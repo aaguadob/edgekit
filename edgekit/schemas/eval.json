@@ -109,6 +109,19 @@
       "title": "Timestamp",
       "type": "string"
     },
+    "val_data_hash": {
+      "minLength": 1,
+      "title": "Val Data Hash",
+      "type": "string"
+    },
+    "classes": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Classes",
+      "type": "array"
+    },
     "reference": {
       "$ref": "#/$defs/MapScore"
     },
@@ -137,6 +150,8 @@
   },
   "required": [
     "timestamp",
+    "val_data_hash",
+    "classes",
     "reference",
     "engines",
     "result"

@@ -155,6 +155,7 @@ class BenchReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     timestamp: str
+    system: SystemInfo
     engines: list[BenchEngine]
     warnings: list[ReportWarning] = Field(default_factory=list)
     result: Literal["pass", "fail"]
@@ -211,6 +212,8 @@ class EvalReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     timestamp: str
+    val_data_hash: str = Field(min_length=1)  # content hash of the validation data
+    classes: list[str] = Field(min_length=1)
     reference: MapScore
     engines: list[EvalEngine]
     warnings: list[ReportWarning] = Field(default_factory=list)
@@ -219,6 +222,10 @@ class EvalReport(BaseModel):
     @model_validator(mode="after")
     def _consistent(self) -> EvalReport:
         _no_duplicate_engines(self.engines)
+        if any(not c for c in self.classes) or len(set(self.classes)) != len(
+            self.classes
+        ):
+            raise ValueError("classes must be non-empty and unique")
         for e in self.engines:
             if e.map is not None and e.drop is not None:
                 expected = self.reference.map50_95 - e.map.map50_95

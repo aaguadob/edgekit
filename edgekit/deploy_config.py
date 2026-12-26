@@ -16,10 +16,25 @@ class ConfigError(Exception):
     """deploy.yaml is missing, unreadable or invalid; the message names each field."""
 
 
+FIXED_ALLOWED = ("model", "imgsz")
+
+
 class CleanConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fixed: list[str] = Field(default_factory=lambda: ["imgsz"])
+
+    @field_validator("fixed")
+    @classmethod
+    def _fixed_is_allowlisted(cls, value: list[str]) -> list[str]:
+        unknown = [f for f in value if f not in FIXED_ALLOWED]
+        if unknown:
+            raise ValueError(
+                f"fixed may only name {' and '.join(FIXED_ALLOWED)}, not {unknown}"
+            )
+        if len(set(value)) != len(value):
+            raise ValueError("each field may be listed only once")
+        return value
 
 
 class NoiseConfig(BaseModel):
@@ -54,14 +69,6 @@ class DeployConfig(BaseModel):
     def _no_duplicate_precisions(cls, value: list[str]) -> list[str]:
         if len(set(value)) != len(value):
             raise ValueError("each precision may be listed only once")
-        return value
-
-    @field_validator("clean")
-    @classmethod
-    def _fixed_names_real_fields(cls, value: CleanConfig) -> CleanConfig:
-        unknown = [f for f in value.fixed if f not in cls.model_fields or f == "clean"]
-        if unknown:
-            raise ValueError(f"fixed names {unknown}, which are not deploy.yaml fields")
         return value
 
     @classmethod

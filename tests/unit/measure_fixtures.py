@@ -9,10 +9,22 @@ from edgekit.report import (
     EvalReport,
     LatencyStats,
     MapScore,
+    SystemInfo,
     Temperature,
 )
 
 REFERENCE_MAP = 40.0
+
+SYSTEM = SystemInfo(
+    device="Jetson Orin Nano",
+    device_family="orin",
+    supported=True,
+    l4t="36.4.3",
+    jetpack="6.2",
+    cuda="12.6",
+    tensorrt="10.3",
+    python="3.10",
+)
 
 
 def config(**changes: object) -> DeployConfig:
@@ -61,7 +73,10 @@ def bench_failed(path: str, error: str = "engine failed to run") -> BenchEngine:
 
 def bench_of(*engines: BenchEngine) -> BenchReport:
     return BenchReport(
-        timestamp="2027-01-10T14:02:00Z", engines=list(engines), result="pass"
+        timestamp="2027-01-10T14:02:00Z",
+        system=SYSTEM,
+        engines=list(engines),
+        result="pass",
     )
 
 
@@ -81,6 +96,8 @@ def eval_failed(path: str, error: str = "bad output") -> EvalEngine:
 def eval_of(*engines: EvalEngine) -> EvalReport:
     return EvalReport(
         timestamp="2027-01-10T14:05:00Z",
+        val_data_hash="sha256:aaaa",
+        classes=["person", "car"],
         reference=MapScore(map50_95=REFERENCE_MAP, map50=REFERENCE_MAP + 15),
         engines=list(engines),
         result="pass",

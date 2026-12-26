@@ -115,4 +115,22 @@ Correction to commit `ce36f15`: its message says "no assertion was edited", whic
 
 Open point: `_fixed_names_real_fields` excludes only `clean`, so `clean.fixed: [noise]` validates and would group engines by their noise margins, which is meaningless. Excluding `noise` too changes what `deploy.yaml` accepts, so it waits for your decision.
 
-Next: task 04 (not yet read).
+## 2026-12-26: report context, `clean.fixed` allowlist, README (branch `task/04-report-context`)
+
+Done, on your instruction (contract changes):
+- `clean.fixed` is an allowlist: only `model` and `imgsz`, each at most once; anything else is rejected with a message naming the allowed fields. This also closes the `clean.fixed: [noise]` open point. One test of mine changed because `precisions` is no longer allowed: `test_list_valued_fixed_fields_group_correctly` became `test_fixed_model_groups_by_model_and_imgsz_together`. `test_clean_fixed_must_name_real_fields` is unchanged and still passes.
+- `bench.json` has a required `system` block (doctor's `SystemInfo`: device, L4T, JetPack, CUDA, TensorRT, Python). `eval.json` has required `val_data_hash` (non-empty string; the hash algorithm is not fixed yet) and `classes` (non-empty, unique, non-empty names). With these, the group key of `clean` can be filled from reports: device and TensorRT from bench, hash and classes from eval. Power mode was already per bench engine. Schemas, tests and SPEC.md updated in the same commit.
+- `README.md`: what the tool does, what works today, what is untested on hardware, how the decision logic is verified.
+- Merged branches deleted locally and on GitHub.
+
+## Project paused (2026-12-26): waiting for the Jetson
+
+Nothing more is planned until the device arrives. Next steps, in order:
+
+1. Finish task 01 on the Jetson: run `uv run pytest -m jetson tests/hardware`; save real outputs as fixtures (`/proc/device-tree/model`, `/etc/nv_tegra_release`, `/usr/local/cuda/version.json`, `dpkg-query` for TensorRT, `docker info`, the message for a missing image); confirm `L4T_BASE_IMAGE` and the GPU device node check; check the TensorRT smoke test (it allocates through torch CUDA); decide the `edgekit.key` label question.
+2. `env` and `doctor --target container:<image>`: registry first, then the agent loop and its evals (`evals/`).
+3. `export` (ONNX, FP16, then INT8 with explicit quantization), then `bench` (CUDA-event timing, `system` block, throttling detection which is still unspecified, `--lock-clocks` with guaranteed restore), then `eval` (`val_data_hash`, `classes`, the reference model). Check the bench and eval report formats against real output; they were written from the design.
+4. The `deploy` and `clean` commands around `decide_deploy` and `decide_clean`: read the reports and `deploy.yaml`, build the `EngineRecord`s (device, TensorRT, data hash, classes from the reports), write `deploy.json` and `clean.json` (their formats are not defined yet), copy the chosen engine, delete files and Docker items only with `--apply`.
+5. Hardware tests and evals from SPEC (the INT8-with-wrong-calibration case, the end-to-end `deploy` run), the Claude Code skill, and the quickstart check on a fresh JetPack 6.2.
+
+Not decided: the hash algorithm for `val_data_hash`; the formats of `deploy.json` and `clean.json`; whether `doctor` should carry the `edgekit.key` label.
