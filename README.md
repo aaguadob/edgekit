@@ -74,4 +74,4 @@ On a Jetson: `uv run pytest -m jetson tests/hardware`.
 
 ## License
 
-Apache-2.0, see [`LICENSE`](LICENSE). Model weights keep their own licenses; edgekit records the license of the weights you use and `export` refuses weights with none.
+Apache-2.0, see [`LICENSE`](LICENSE). Model weights keep their own licenses; edgekit records the license of the weights you use and `export` (not built yet) will refuse weights with none.
