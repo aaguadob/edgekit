@@ -156,16 +156,16 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
     latency_margin: 0.05       # 5%: deploy needs p99 <= target x (1 - this); clean treats smaller latency differences as noise
     acc_margin: 0.2            # mAP50-95 points: smaller accuracy differences are noise
   clean:
-    fixed: [imgsz]             # fields that must match for engines to be compared
+    fixed: [imgsz]             # fields that must match for engines to be compared; only model and imgsz are allowed
   
   ```
-- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `noise`, `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both `noise` margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only names of `deploy.yaml` fields, no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
+- **`deploy.yaml` contract:** `DeployConfig` (`edgekit/deploy_config.py`) is the single definition and the authority; `export`, `bench`, `eval`, `deploy` and `clean` all load it through that model. All fields are required except `noise`, `clean` and `production_clocks`, which fall back to the template values (`production_clocks`: `locked`); unknown keys are rejected. Rules: `imgsz` > 0, `latency_target_ms` > 0, `max_acc_drop` ≥ 0, `precisions` a non-empty list of unique values from `fp16`, `int8`, both `noise` margins ≥ 0, `production_clocks` is `locked` or `default`, `clean.fixed` only `model` and `imgsz`, each at most once (the error names the allowed fields), no empty strings. Errors name the field and the rule (for example `latency_target_ms: must be > 0`). The JSON Schema exported to `edgekit/schemas/deploy.json` (`python -m edgekit.schemas`) is a looser view: it cannot express every rule, such as unique precisions.
 - **Report:** `<name>/reports/init.json`, written only when the project is created: `timestamp`, `project`, `model` (`{source: "file" | "name", value}`), `created` (every path `init` wrote, relative to the project), `warnings` (`{id, message}` as in `doctor`), `result`.
 - **Exit codes:** 0 = created · 1 = folder exists (use `--force`) · 2 = could not run (missing or non-file checkpoint, empty name, name is an existing file, invalid value). Invalid input (exit 1 or 2) creates and changes nothing; a write failure partway through (disk full, permissions) also exits 2 but may leave a partial folder.
 - **Checked by:**
   - Unit tests: every folder and README is created; `deploy.yaml` validates against `edgekit/schemas/deploy.json`; existing folder → exit 1, `--force` rewrites and keeps other files; missing checkpoint → exit 2 with nothing created
   - Unit tests: a model name is recorded with no network call and no LibreYOLO import attempt; no `--license` → `UNKNOWN` plus a warning; YAML-hostile values (`NO`, `null`, `a: b # c`) stay strings
-  - Unit tests: `DeployConfig` rejects a missing field, a negative latency and an unknown precision with a message naming the field; the margins are accepted only in `noise:` (inside `clean:` they are rejected as unknown), and `noise` defaults to the template values
+  - Unit tests: `DeployConfig` rejects a missing field, a negative latency and an unknown precision with a message naming the field; the margins are accepted only in `noise:` (inside `clean:` they are rejected as unknown), and `noise` defaults to the template values; `clean.fixed` accepts only `model` and `imgsz`, and a message names them otherwise. The bench report must carry `system` and the eval report `val_data_hash` and `classes`
   - Unit tests: `--model-source` overrides the rule both ways and an invalid value exits 2; `model_treated_as_name` appears for a missing `.pt` file and not for a real file or a name that does not end in `.pt`
 
 ### export
@@ -195,12 +195,13 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   - Measures each engine under at most one run per clocks condition. `deploy` and `clean` use only the run whose condition equals `production_clocks` in `deploy.yaml`; an engine with no such run counts as a missing measurement
   - Locking clocks needs root. Run from the base system, `bench` locks clocks only when given an explicit `--lock-clocks` flag and always restores the previous clocks afterwards, even on failure. Not built yet: it comes with the `bench` command
 - **Input:** `--config deploy.yaml`, `--engines <paths>` (default: all in `engines/`), `--runs 500`
-- **Output:** `reports/bench.json` (`edgekit/schemas/bench.json`, from `BenchReport` in `edgekit/report.py`): `timestamp`, `engines`, `warnings` (`{id, message}` as in `doctor`), `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`).
+- **Output:** `reports/bench.json` (`edgekit/schemas/bench.json`, from `BenchReport` in `edgekit/report.py`): `timestamp`, `system` (the same block as in the `doctor` report: device, L4T, JetPack, CUDA, TensorRT, Python; `clean` reads the device and TensorRT version from it), `engines`, `warnings` (`{id, message}` as in `doctor`), `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`).
   - An `ok` engine has `power_mode` and `runs`: one or two entries, at most one per `clocks` value (`locked`, `default`). Each run has `clocks`, `model_only` and `end_to_end` (each with `p50`, `p90`, `p99`, `mean`, `std` in ms and `throughput_fps`), `throttled` (true when the measurement was thermally throttled, so it is not valid) and `temperature_c` (`start`, `end`).
   - A `failed` engine has no measurements, only its `error`.
 - **Exit codes:** 0 = all engines measured · 1 = an engine failed to run, or the power mode differs from `deploy.yaml` · 2 = could not run
 - **Checked by:**
   - Unit test: statistics on synthetic timings
+  - Unit tests: the report needs a `system` block with the doctor fields (a missing block or field is rejected, by the model and by the schema)
   - Hardware test: two consecutive runs on the same engine agree within 5% at p50
 
 ### eval
@@ -208,9 +209,10 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 - **Purpose:** measure accuracy of each engine against the original model.
 - **Method:** the reference (PyTorch FP32) and every engine run on the same validation set through the same pre-processing and post-processing code (NMS, or none for NMS-free end-to-end variants); only the inference backend differs. Metrics: mAP50-95 and mAP50 with pycocotools.
 - **Input:** `--config deploy.yaml`, `--engines <paths>`
-- **Output:** `reports/eval.json` (`edgekit/schemas/eval.json`, from `EvalReport`): `timestamp`, `reference` (`map50_95`, `map50`), `engines`, `warnings`, `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`). An `ok` engine has `map` (`map50_95`, `map50`) and `drop`, the mAP50-95 points versus the reference (`reference - engine`; negative when the engine is better). A `failed` engine has only its `error`.
+- **Output:** `reports/eval.json` (`edgekit/schemas/eval.json`, from `EvalReport`): `timestamp`, `val_data_hash` (content hash of the validation data), `classes` (non-empty, unique, in order; `clean` groups by both), `reference` (`map50_95`, `map50`), `engines`, `warnings`, `result`. Per engine: `engine` (path) and `status` (`ok` or `failed`, with `error`). An `ok` engine has `map` (`map50_95`, `map50`) and `drop`, the mAP50-95 points versus the reference (`reference - engine`; negative when the engine is better). A `failed` engine has only its `error`.
 - **Exit codes:** 0 = all evaluated · 1 = an engine failed to run · 2 = could not run (missing validation data)
 - **Checked by:**
+  - Unit tests: the report needs `val_data_hash` and `classes`; an empty hash, an empty list, and empty or repeated class names are rejected
   - Hardware test: the reference model on a public validation subset reproduces its known mAP within a stated tolerance
   - Hardware test: an engine compared with itself shows zero drop
   - Hardware test: a deliberately bad INT8 engine (calibrated on unrepresentative images, e.g. RGB images for a thermal model) shows a large drop
@@ -241,12 +243,12 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
   - `--docker` (also clean the tool's Docker items)
   - `--apply` (actually delete; without it nothing is deleted)
 - **Comparison groups:** engines are compared only when all of these match:
-  - device and TensorRT version
-  - validation dataset (content hash) and classes
+  - device and TensorRT version (from the `system` block of `bench.json`)
+  - validation dataset (content hash) and classes (`val_data_hash` and `classes` of `eval.json`)
   - power mode during `bench`
-  - every field listed in `clean.fixed` in `deploy.yaml` (e.g. `imgsz` when the application needs a fixed input size)
+  - every field listed in `clean.fixed` in `deploy.yaml`: `model` and/or `imgsz` (e.g. `imgsz` when the application needs a fixed input size). No other field is allowed
 
-  Precision, model and (unless fixed) input size may differ: those are the trade-offs being compared.
+  Precision, and (unless fixed) model and input size, may differ: those are the trade-offs being compared.
 - **Decision rule:** within a group, engine A is deleted if some engine B dominates it:
   - B's p99 model-only latency ≤ A's, and B's mAP50-95 ≥ A's, and
   - B is clearly better on at least one: latency lower by more than `noise.latency_margin`, or mAP higher by more than `noise.acc_margin`
@@ -272,7 +274,7 @@ What to build. The goal, scope and definition of done are in [`INTENT.md`](INTEN
 - **Exit codes:** 0 = done (report only, or deletions applied) · 1 = a deletion failed (the report says which) · 2 = could not run
 - **Checked by:**
   - Unit tests of the decision rule: an INT8 engine beaten by FP16 on both → delete; a faster-but-less-accurate pair → keep both; a difference inside the margins → keep; an engine missing its `eval` report → keep; engines with different TensorRT versions → never compared; the chosen engine → keep even if dominated; a throttled engine → keep; only production-clocks runs are compared. The rule is the pure function `decide_clean` in `edgekit/decisions/clean.py`
-  - Property tests (`hypothesis`) of the decision rules, for any generated input: `clean` never deletes the chosen engine, an engine missing a report or its production-clocks run, or a throttled engine; keeps at least one engine in every group; names for every deletion a kept engine that dominates it; and `clean` and `deploy` give the same result whatever the order of the input. If `deploy` chooses an engine, it meets both limits and no other engine that meets both is faster. A committed test checks that the property checks fail on a deliberately wrong dominance rule
+  - Property tests (`hypothesis`) of the decision rules, for any generated input: `clean` never deletes the chosen engine, an engine missing a report or its production-clocks run, or a throttled engine; keeps at least one engine in every group; names for every deletion a kept engine that dominates it; and `clean` and `deploy` give the same result whatever the order of the input. If `deploy` chooses an engine, it meets both limits and no passing engine has mAP clearly higher beyond `acc_margin`. A committed test checks that the property checks fail on a deliberately wrong dominance rule
   - Integration test: a report-only run changes no files
   - Integration test: `--apply --docker` never removes an unlabeled image created by the test
 

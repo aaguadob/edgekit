@@ -163,6 +163,54 @@
       "title": "ReportWarning",
       "type": "object"
     },
+    "SystemInfo": {
+      "properties": {
+        "device": {
+          "title": "Device",
+          "type": "string"
+        },
+        "device_family": {
+          "title": "Device Family",
+          "type": "string"
+        },
+        "supported": {
+          "title": "Supported",
+          "type": "boolean"
+        },
+        "l4t": {
+          "title": "L4T",
+          "type": "string"
+        },
+        "jetpack": {
+          "title": "Jetpack",
+          "type": "string"
+        },
+        "cuda": {
+          "title": "Cuda",
+          "type": "string"
+        },
+        "tensorrt": {
+          "title": "Tensorrt",
+          "type": "string"
+        },
+        "python": {
+          "title": "Python",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device",
+        "device_family",
+        "supported",
+        "l4t",
+        "jetpack",
+        "cuda",
+        "tensorrt",
+        "python"
+      ],
+      "title": "SystemInfo",
+      "type": "object"
+    },
     "Temperature": {
       "additionalProperties": false,
       "properties": {
@@ -190,6 +238,9 @@
       "title": "Timestamp",
       "type": "string"
     },
+    "system": {
+      "$ref": "#/$defs/SystemInfo"
+    },
     "engines": {
       "items": {
         "$ref": "#/$defs/BenchEngine"
@@ -215,6 +266,7 @@
   },
   "required": [
     "timestamp",
+    "system",
     "engines",
     "result"
   ],

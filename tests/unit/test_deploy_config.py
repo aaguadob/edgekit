@@ -321,3 +321,25 @@ def test_noise_round_trips_through_the_rendered_yaml() -> None:
     cfg = parse(changed(noise={"latency_margin": 0.1, "acc_margin": 0.5}))
     again = parse_deploy_yaml(render_deploy_yaml(cfg))
     assert again.noise == cfg.noise and "\nnoise:" in render_deploy_yaml(cfg)
+
+
+def test_clean_fixed_accepts_only_model_and_imgsz() -> None:
+    assert parse(changed(clean={"fixed": ["model", "imgsz"]})).clean.fixed == [
+        "model",
+        "imgsz",
+    ]
+    assert parse(changed(clean={"fixed": []})).clean.fixed == []
+
+
+@pytest.mark.parametrize(
+    "field", ["precisions", "noise", "clean", "power_mode", "nonsense"]
+)
+def test_clean_fixed_rejects_anything_else_and_names_the_allowed_fields(
+    field: str,
+) -> None:
+    msg = reject(changed(clean={"fixed": [field]}))
+    assert "model and imgsz" in msg and field in msg
+
+
+def test_clean_fixed_rejects_a_repeated_field() -> None:
+    assert "only once" in reject(changed(clean={"fixed": ["imgsz", "imgsz"]}))

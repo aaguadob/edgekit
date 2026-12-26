@@ -48,6 +48,16 @@ def ok_engine(path: str = "engines/m_fp16.engine", **kw: Any) -> dict[str, Any]:
 def bench(**kw: Any) -> dict[str, Any]:
     return {
         "timestamp": "2027-01-10T14:02:00Z",
+        "system": {
+            "device": "Jetson Orin Nano",
+            "device_family": "orin",
+            "supported": True,
+            "l4t": "36.4.3",
+            "jetpack": "6.2",
+            "cuda": "12.6",
+            "tensorrt": "10.3",
+            "python": "3.10",
+        },
         "engines": [ok_engine()],
         "warnings": [],
         "result": "pass",
@@ -69,6 +79,8 @@ def eval_ok(
 def eval_report(**kw: Any) -> dict[str, Any]:
     return {
         "timestamp": "2027-01-10T14:05:00Z",
+        "val_data_hash": "sha256:aaaa",
+        "classes": ["person", "car"],
         "reference": {"map50_95": 40.6, "map50": 61.0},
         "engines": [eval_ok()],
         "warnings": [],
@@ -289,3 +301,55 @@ def test_the_schemas_reject_what_they_can_express() -> None:
             bad_bench(lambda d: d["engines"][0]["runs"][0].update(clocks="boost")),
             committed("bench.json"),
         )
+
+
+# --- system block, validation hash and classes -----------------------------------
+
+
+def test_a_bench_report_needs_a_system_block() -> None:
+    data = bench()
+    del data["system"]
+    with pytest.raises(ValidationError, match="system"):
+        BenchReport.model_validate(data)
+
+
+def test_a_bench_system_block_uses_the_doctor_fields() -> None:
+    data = bench()
+    del data["system"]["tensorrt"]
+    with pytest.raises(ValidationError, match="tensorrt"):
+        BenchReport.model_validate(data)
+
+
+@pytest.mark.parametrize("field", ["val_data_hash", "classes"])
+def test_an_eval_report_needs_val_data_hash_and_classes(field: str) -> None:
+    data = eval_report()
+    del data[field]
+    with pytest.raises(ValidationError, match=field):
+        EvalReport.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"val_data_hash": ""},
+        {"classes": []},
+        {"classes": ["a", "a"]},
+        {"classes": ["a", ""]},
+    ],
+)
+def test_an_eval_report_rejects_an_empty_hash_and_bad_class_lists(
+    bad: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError):
+        EvalReport.model_validate(eval_report(**bad))
+
+
+def test_the_schemas_require_the_new_fields() -> None:
+    data = bench()
+    del data["system"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(data, committed("bench.json"))
+    data2 = eval_report()
+    del data2["classes"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(data2, committed("eval.json"))

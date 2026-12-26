@@ -143,12 +143,15 @@ def test_the_group_key_is_stable_for_equal_conditions_and_differs_otherwise() ->
     assert group_key(rec("a")) != group_key(rec("a", tensorrt="10.4"))
 
 
-def test_list_valued_fixed_fields_group_correctly() -> None:
-    clean = CleanConfig(fixed=["precisions"])
-    a = rec("a", locked=20, mAP=38, fixed={"precisions": ["fp16", "int8"]})
-    b = rec("b", locked=9, mAP=40, fixed={"precisions": ["fp16", "int8"]})
-    out = {v.engine: v for v in decide_clean([a, b], clean, NOISE, "locked")}
-    assert out["a"].action == "delete"
+def test_fixed_model_groups_by_model_and_imgsz_together() -> None:
+    clean = CleanConfig(fixed=["model", "imgsz"])
+    fx = {"model": "m1", "imgsz": 640}
+    a = rec("a", locked=20, mAP=38, fixed=fx)
+    b = rec("b", locked=9, mAP=40, fixed=fx)
+    c = rec("c", locked=9, mAP=40, fixed={"model": "m2", "imgsz": 640})
+    out = {v.engine: v for v in decide_clean([a, b, c], clean, NOISE, "locked")}
+    assert out["a"].action == "delete" and out["a"].dominated_by == "b"
+    assert out["b"].action == "keep" and out["c"].action == "keep"
 
 
 def test_fixed_keys_must_match_the_config() -> None:
